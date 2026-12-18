@@ -1,0 +1,12 @@
+{
+  "color.accent": "#007AFF",
+  "color.bg.base": "#F2F2F7",
+  "color.bg.raised": "#FFFFFF",
+  "color.bg.sunken": "#E5E5EA",
+  "color.text.primary": "#1C1C1E",
+  "color.text.secondary": "#48484A",
+  "color.text.tertiary": "#636366",
+  "color.text.disabled": "#8E8E93",
+  "color.border.default": "#D1D1D6",
+  "color.border.strong": "#8E8E93"
+}

@@ -1,0 +1,15 @@
+.DS_Store
+.workspace/
+config.env
+.env
+.env.*
+exports/
+workbuddy-output/
+node_modules/
+.gradle/
+build/
+local.properties
+*.apk
+*.zip
+*.vibe.json
+浏览器项目备份.json

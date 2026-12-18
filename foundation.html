@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>地基装修台 · lucas是机灵鬼</title>
+<style>
+:root{font-family:system-ui,-apple-system,"PingFang SC",sans-serif;color:#282235;background:#f6f5f9;--ink:#282235;--muted:#82798e;--line:#e9e5ef;--purple:#7250d5;--soft:#f0ecfa}
+*{box-sizing:border-box}body{margin:0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;font-size:13px}
+button:hover{border-color:#cfc6e2}button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--purple);border-color:var(--purple);color:#fff;font-weight:600}
+button.primary:hover{background:#6344c4}
+button.ghost{border:0;background:transparent;color:var(--muted);padding:4px 6px}
+button.mini{font-size:12px;padding:3px 8px;border-radius:6px}
+.top{display:flex;align-items:center;gap:14px;padding:10px 18px;border-bottom:1px solid var(--line);background:#fff;flex:0 0 auto}
+.top .back{display:inline-flex;gap:6px;align-items:center;color:var(--muted);border:0;background:transparent;font-size:13px}
+.top .back:hover{color:var(--purple)}
+.brand{font-weight:700;font-size:15px}.brand span{color:#b1a4bf;font-weight:400}
+.brand small{color:var(--muted);font-weight:500;margin-left:8px;font-size:12px}
+.pathline{flex:1;min-width:0;display:flex;align-items:center;gap:8px}
+.pathline input{flex:1;min-width:160px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:12.5px;background:#fbfaff}
+.pathline input:focus{outline:2px solid #ddd4f5;border-color:#c9bce9}
+.badge{font-size:11.5px;padding:3px 8px;border-radius:999px;background:var(--soft);color:#5a3fae;white-space:nowrap}
+.badge.grey{background:#f1eff5;color:var(--muted)}
+.workspace{flex:1;display:grid;grid-template-columns:262px 1fr 318px;min-height:0}
+aside{overflow:auto;background:#fff;border-right:1px solid var(--line);padding:14px 12px}
+aside.right{border-right:0;border-left:1px solid var(--line)}
+.section{margin-bottom:18px;border-bottom:1px solid var(--line);padding-bottom:14px}
+.section:last-child{border-bottom:0}
+.section h2{font-size:12px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;font-weight:600}
+.page{display:flex;width:100%;text-align:left;gap:8px;align-items:center;padding:7px 9px;border:1px solid transparent;border-radius:8px;background:transparent;font-size:13px;margin-bottom:2px}
+.page:hover{background:#faf8ff}.page.active{background:var(--soft);border-color:#ded3f7;color:#4a2fa0;font-weight:600}
+.page em{font-style:normal;font-size:10.5px;color:#9d92ae;margin-left:auto}
+.tree{font-size:12.5px}
+.layer{display:flex;width:100%;align-items:center;gap:7px;border:0;background:transparent;text-align:left;padding:5px 8px;border-radius:6px;color:#3f3949}
+.layer:hover{background:#f7f5fc}.layer.active{background:var(--soft);color:#4a2fa0;font-weight:600}
+.layer .glyph{width:16px;text-align:center;color:#9a8fb0;font-size:11px;flex:0 0 16px}
+.layer .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.layer .txt{color:#a79cba;font-size:11px;max-width:88px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 0 auto}
+.canvas{overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:22px;background:
+  radial-gradient(circle at 50% 0%,#fff 0%,#f6f5f9 60%)}
+.stage{display:flex;flex-direction:column;gap:10px;align-items:center}
+.caption{font-size:12px;color:var(--muted);text-align:center}
+.phone{width:372px;border-radius:34px;background:#1d1a24;padding:10px;box-shadow:0 18px 40px rgba(40,34,53,.16)}
+.screen{width:352px;height:720px;border-radius:26px;background:#fff;overflow:auto;position:relative}
+.screen::-webkit-scrollbar{width:0}
+.fx{position:relative;cursor:pointer}
+.fx:hover{outline:1px dashed #b9a6ef;outline-offset:-1px}
+.fx.sel{outline:2px solid var(--purple);outline-offset:-2px}
+.fx.sel::after{content:attr(data-label);position:absolute;top:-17px;left:-2px;background:var(--purple);color:#fff;font-size:10px;line-height:1;padding:3px 5px;border-radius:4px;white-space:nowrap;z-index:9}
+.fx-Column{display:flex;flex-direction:column}
+.fx-Row{display:flex;flex-direction:row;align-items:center;gap:8px}
+.fx-Card{display:flex;flex-direction:column;box-shadow:0 1px 3px rgba(40,34,53,.07);gap:0}
+.fx-Button{display:inline-flex;align-items:center;justify-content:center;font-weight:600}
+.fx-Text{display:block}
+.fx-Image{display:flex;align-items:center;justify-content:center;background:#efedf3;color:#a79cba;font-size:11px;overflow:hidden;background-size:cover;background-position:center}
+.fx-Spacer{flex:0 0 auto}
+.fx-Input{display:flex;align-items:center;border:1px solid #ded9e6;border-radius:8px;color:#b0a6c0;padding:0 10px;font-size:13px}
+.empty{max-width:560px;padding:34px 30px;background:#fff;border:1px solid var(--line);border-radius:16px;text-align:center;box-shadow:0 6px 24px rgba(40,34,53,.05)}
+.empty .symbol{font-size:26px;color:#c3b7dd;margin-bottom:10px}
+.empty h2{font-size:17px;margin:0 0 8px}
+.empty p{font-size:13px;color:var(--muted);line-height:1.75;margin:6px 0}
+.empty .row{display:flex;gap:8px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+.hintbox{margin-top:18px;text-align:left;background:#faf8ff;border:1px dashed #ded3f7;border-radius:10px;padding:12px 14px;font-size:12px;color:#6f6482;line-height:1.8}
+.hintbox code{background:#fff;border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:11.5px}
+.inspector-empty{font-size:12.5px;color:var(--muted);line-height:1.9;padding:10px 2px}
+.selected-name{font-size:14px;font-weight:700;margin:0 0 4px;word-break:break-all}
+.subtitle{font-size:11.5px;color:var(--muted);margin:0 0 10px}
+.field{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+.field label{flex:0 0 74px;font-size:12px;color:#6b6279}
+.field input[type=text],.field input[type=number],.field select{flex:1;min-width:0;border:1px solid var(--line);border-radius:7px;padding:5px 8px;font-size:12.5px;background:#fff}
+.field input:focus,.field select:focus{outline:2px solid #ddd4f5;border-color:#c9bce9}
+.field input[type=color]{width:34px;height:26px;border:1px solid var(--line);border-radius:6px;background:#fff;padding:2px}
+.field .code{font-size:10.5px;color:#a79cba;flex:0 0 auto;max-width:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.field.dirty input,.field.dirty select{border-color:#e0a53c;background:#fffdf6}
+.readonly{display:flex;justify-content:space-between;font-size:11.5px;color:#8d8398;padding:3px 0;gap:10px}
+.readonly b{font-weight:500;color:#5f5769;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.actions{display:flex;gap:8px;margin-top:14px}
+.actions button{flex:1}
+.changes{font-size:11.5px;color:#6b6279;line-height:1.7}
+.changes .item{padding:6px 8px;border-radius:7px;background:#fbfaff;border:1px solid var(--line);margin-bottom:6px}
+.changes .item b{color:#4a2fa0;font-weight:600}
+.changes .item small{display:block;color:#a79cba;font-size:10.5px;margin-top:2px}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#282235;color:#fff;padding:9px 16px;border-radius:999px;font-size:12.5px;opacity:0;transition:.2s;pointer-events:none;z-index:60}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(-4px)}
+dialog{border:0;border-radius:14px;padding:0;width:min(880px,94vw);box-shadow:0 24px 60px rgba(20,16,32,.3)}
+dialog::backdrop{background:rgba(30,24,45,.42)}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line)}
+.dlg-head h2{margin:0;font-size:14px}
+.dlg-body{padding:14px 18px;max-height:70vh;overflow:auto}
+pre.code{margin:0;background:#1f1c27;color:#dcd6e8;padding:14px 16px;border-radius:10px;font-size:12px;line-height:1.7;overflow:auto}
+pre.code .hot{background:#3a2b63;color:#fff;display:block;border-radius:4px}
+pre.code .no{color:#6d6480;display:inline-block;width:34px;user-select:none}
+</style></head>
+<body>
+<header class="top">
+  <button class="back" id="back">← 工作台</button>
+  <div class="brand">lucas是机灵鬼<span> / </span>地基装修台<small id="adapter-tag">未接入工程</small></div>
+  <div class="pathline">
+    <input id="dir" placeholder="粘贴公司工程目录，例如 /Users/you/svn/项目名" spellcheck="false">
+    <button class="primary" id="open">识别地基</button>
+    <button id="reload" title="重新扫描" disabled>刷新</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <aside class="left">
+    <section class="section">
+      <h2>工程</h2>
+      <div id="project-info" class="inspector-empty">还没有接入工程。<br>右侧粘贴目录后点「识别地基」。</div>
+    </section>
+    <section class="section">
+      <h2>页面 <span id="page-count" class="badge grey">0</span></h2>
+      <div id="pages"></div>
+    </section>
+    <section class="section" style="border-bottom:0">
+      <h2>图层</h2>
+      <div id="layers" class="tree"><p class="inspector-empty">选一个页面后显示。</p></div>
+    </section>
+  </aside>
+
+  <div class="canvas" id="canvas">
+    <div class="empty" id="welcome">
+      <div class="symbol">▤</div>
+      <h2>先接入公司地基，再在上面装修</h2>
+      <p>这里读的是<b>真实工程文件</b>：页面就是代码里的页面，字号颜色从代码里读，改完写回代码。</p>
+      <p>工作台原来的编辑器不受影响，这一页只是多出来的一条通道。</p>
+      <div class="row">
+        <button class="primary" id="demo">用一个 Compose 样本工程试一下</button>
+        <button id="pick">选择目录</button>
+      </div>
+      <div class="hintbox">
+        目录里要能找到 <code>@Composable</code> 页面或 <code>res/layout</code> 布局。<br>
+        Compose 与 View/XML 两种写法都能读，识别结果会显示在标题右侧。<br>
+        没有真地基也能先跑：<code>~/Downloads/Vibe-Workbench/.workspace/android/…/project</code> 就是一份标准 Compose 工程。
+      </div>
+    </div>
+    <div class="stage" id="stage" hidden>
+      <div class="phone"><div class="screen" id="screen"></div></div>
+      <div class="caption" id="caption">点击画面元素选中，右侧改数值，写回真实代码</div>
+    </div>
+  </div>
+
+  <aside class="right">
+    <div id="inspector-empty" class="inspector-empty">
+      点选画面里的元素，<br>或从左侧图层列表选择。<br><br>
+      这里显示的是<b>代码里的真实数值</b>，不是估的。
+    </div>
+    <section class="section" id="inspector" hidden>
+      <h2>属性</h2>
+      <h3 class="selected-name" id="sel-name"></h3>
+      <p class="subtitle" id="sel-type"></p>
+      <div id="fields"></div>
+      <div id="readonly-box"></div>
+      <div class="actions">
+        <button id="source">看源码</button>
+        <button class="primary" id="write" disabled>写回工程</button>
+      </div>
+      <p class="inspector-empty" id="write-note" style="margin-top:10px;font-size:11.5px">
+        写回会改真实文件，改前自动备份到工程的 <code>.vibe-backup</code>。
+      </p>
+    </section>
+    <section class="section">
+      <h2>本次改动 <span class="badge grey" id="change-count">0</span></h2>
+      <div class="changes" id="changes"><span class="inspector-empty">还没有写回。</span></div>
+    </section>
+  </aside>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<dialog id="source-dialog">
+  <div class="dlg-head"><h2 id="source-title">源码</h2><button class="mini" id="source-close">关闭</button></div>
+  <div class="dlg-body"><pre class="code" id="source-code"></pre></div>
+</dialog>
+
+<script>
+const SESSION = '%%SESSION%%';
+const $ = (id) => document.getElementById(id);
+
+async function api(route, body) {
+  const res = await fetch('/fd/' + route, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-workbench-session': SESSION },
+    body: JSON.stringify(body || {}),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || '请求失败：' + res.status);
+  if (data.ok === false) throw new Error(data.error || '操作失败');
+  return data;
+}
+
+const state = {
+  dir: '', adapter: null, pages: [], page: null, tree: null, layers: [],
+  selected: null, node: null, write: [], read: [], changes: [], pending: {},
+};
+
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.classList.add('on');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove('on'), 2200);
+}
+
+function indexTree(node, map = {}) {
+  map[node.id] = node;
+  for (const child of node.children || []) indexTree(child, map);
+  return map;
+}
+
+// ---------- 打开地基 ----------
+
+async function openDir(dir) {
+  if (!dir) return toast('先填一个工程目录');
+  const button = $('open');
+  button.disabled = true;
+  button.textContent = '识别中…';
+  try {
+    const res = await api('open', { dir });
+    state.dir = res.dir;
+    state.adapter = res.adapter;
+    state.pages = res.pages || [];
+    state.capabilities = res.capabilities || { read: [], write: [] };
+    state.write = state.capabilities.write || [];
+    state.read = state.capabilities.read || [];
+    state.selected = null;
+    state.node = null;
+    state.changes = [];
+    $('dir').value = res.dir;
+    localStorage.setItem('vibe.foundation.dir', res.dir);
+    $('adapter-tag').textContent = (res.label || res.adapter) + (res.packageName ? ' · ' + res.packageName : '');
+    $('reload').disabled = false;
+    renderProjectInfo(res);
+    renderPages();
+    renderChanges();
+    $('welcome').hidden = true;
+    $('stage').hidden = false;
+    if (state.pages.length) {
+      await loadPage(state.pages.find((p) => p.entry)?.id || state.pages[0].id);
+      const want = new URLSearchParams(location.search).get('sel');
+      if (want) select(want);
+    } else {
+      $('screen').innerHTML = '<div style="padding:40px 22px;font-size:13px;color:#82798e;line-height:1.8">这个工程里没有扫到页面。<br>Compose 工程需要有 <code>@Composable</code> 函数，XML 工程需要有 res/layout 布局文件。</div>';
+    }
+    toast('已识别：' + (res.label || res.adapter) + ' · ' + state.pages.length + ' 个页面');
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = '识别地基';
+  }
+}
+
+function renderProjectInfo(res) {
+  const stat = res.stats || { pages: state.pages.length, entries: 0 };
+  $('project-info').innerHTML =
+    '<div class="readonly"><span>类型</span><b>' + esc(res.label || res.adapter) + '</b></div>' +
+    '<div class="readonly"><span>识别依据</span><b title="' + esc(res.detectedBy || '') + '">' + esc(res.detectedBy || '—') + '</b></div>' +
+    '<div class="readonly"><span>页面</span><b>' + stat.pages + ' 个（入口 ' + stat.entries + '）</b></div>' +
+    '<div class="readonly"><span>可写属性</span><b title="' + esc(state.write.join(' / ')) + '">' + (state.write.length ? state.write.join(' / ') : '只读') + '</b></div>';
+}
+
+function renderPages() {
+  $('page-count').textContent = String(state.pages.length);
+  $('pages').innerHTML = state.pages.length
+    ? state.pages.map((p) =>
+        '<button class="page ' + (state.page && p.id === state.page.id ? 'active' : '') + '" data-page="' + esc(p.id) + '">▯ ' +
+        esc(p.name) + (p.entry ? '<em>入口</em>' : '') + '</button>').join('')
+    : '<p class="inspector-empty">没有页面。</p>';
+}
+
+async function loadPage(pageId) {
+  const res = await api('page', { dir: state.dir, page: pageId, adapter: state.adapter });
+  state.page = res.page;
+  state.tree = res.tree;
+  state.layers = res.layers;
+  state.write = (res.capabilities && res.capabilities.write) || state.write;
+  state.read = (res.capabilities && res.capabilities.read) || state.read;
+  state.pending = {};
+  const keep = state.selected;
+  state.selected = null;
+  state.node = null;
+  renderPages();
+  renderLayers();
+  renderCanvas();
+  renderInspector();
+  if (keep && indexTree(state.tree)[keep]) select(keep);
+  $('caption').textContent = state.page.name + ' · ' + res.nodeCount + ' 个元素 · ' +
+    (state.adapter === 'compose' ? 'Compose' : 'View/XML');
+}
+
+function renderLayers() {
+  const glyph = { Text: 'T', Button: '▰', Image: '▧', Card: '▢', Row: '↔', Column: '↕', Spacer: '⋮', Input: '▭' };
+  $('layers').innerHTML = state.layers.map((n) =>
+    '<button class="layer ' + (n.id === state.selected ? 'active' : '') + '" data-node="' + esc(n.id) + '" style="padding-left:' + (8 + n.depth * 12) + 'px" title="' + esc(n.id) + '">' +
+    '<span class="glyph">' + (glyph[n.type] || '·') + '</span>' +
+    '<span class="nm">' + esc(n.text || n.name || n.type) + '</span>' +
+    '<span class="txt">' + n.type + '</span></button>').join('') || '<p class="inspector-empty">这个页面没有可显示的元素。</p>';
+}
+
+// ---------- 预览渲染 ----------
+
+function cssDim(value) {
+  if (value == null || value === '') return null;
+  if (typeof value === 'number') return value + 'px';
+  const text = String(value);
+  if (text === 'match' || text === 'match_parent' || text === 'fill') return '100%';
+  if (text === 'wrap' || text === 'wrap_content') return 'auto';
+  return text;
+}
+
+function box(node) {
+  const props = node.props || {};
+  const style = {};
+  const w = cssDim(props.width);
+  const h = cssDim(props.height);
+  if (w) style.width = w;
+  if (h && h !== 'auto') style.height = h;
+  if (props.background) style.background = props.background;
+  if (props.radius != null) style.borderRadius = typeof props.radius === 'number' ? props.radius + 'px' : props.radius;
+  const pad = props.padding != null ? props.padding : null;
+  if (pad != null) style.padding = cssDim(pad);
+  if (props.paddingX != null) { style.paddingLeft = cssDim(props.paddingX); style.paddingRight = cssDim(props.paddingX); }
+  if (props.paddingY != null) { style.paddingTop = cssDim(props.paddingY); style.paddingBottom = cssDim(props.paddingY); }
+  if (props.gap != null) style.gap = typeof props.gap === 'number' ? props.gap + 'px' : cssDim(props.gap);
+  return style;
+}
+
+function element(node) {
+  const type = node.type || 'Unknown';
+  const props = node.props || {};
+  const tag = type === 'Button' ? 'div' : type === 'Text' ? 'div' : 'div';
+  const el = document.createElement(tag);
+  el.className = 'fx fx-' + type;
+  el.dataset.id = node.id;
+  el.dataset.label = type + ' · ' + (node.text ? node.text.slice(0, 12) : node.name || node.id);
+  Object.assign(el.style, box(node));
+
+  if (type === 'Text') {
+    el.style.fontSize = (props.fontSize ? props.fontSize : 14) + 'px';
+    if (props.color) el.style.color = props.color;
+    if (props.fontWeight) el.style.fontWeight = String(props.fontWeight);
+    if (props.lineHeight) el.style.lineHeight = cssDim(props.lineHeight);
+    if (props.align) el.style.textAlign = ({ center: 'center', end: 'right', start: 'left' })[String(props.align).toLowerCase()] || 'left';
+    if (props.maxLines === 1) { el.style.overflow = 'hidden'; el.style.textOverflow = 'ellipsis'; el.style.whiteSpace = 'nowrap'; }
+  } else if (type === 'Button') {
+    el.style.fontSize = (props.fontSize ? props.fontSize : 13) + 'px';
+    if (props.color) el.style.color = props.color;
+    if (props.fontWeight) el.style.fontWeight = String(props.fontWeight);
+    el.style.minWidth = '0';
+  } else if (type === 'Card') {
+    if (!props.padding && !props.paddingX && !props.paddingY) el.style.padding = '14px';
+  } else if (type === 'Image') {
+    if (!props.width) el.style.width = '100%';
+    if (!props.height) el.style.height = '120px';
+    if (props.image) el.style.backgroundImage = 'url(' + props.image + ')';
+  } else if (type === 'Spacer') {
+    if (props.width == null && props.height == null) el.style.height = '8px';
+  } else if (type === 'Input') {
+    el.style.height = properties(props, 'height', 42);
+    el.style.fontSize = (props.fontSize || 13) + 'px';
+  }
+
+  if (node.text && (type === 'Text' || type === 'Button' || type === 'Input')) {
+    el.textContent = node.text;
+  }
+  for (const child of node.children || []) el.appendChild(element(child));
+  return el;
+}
+
+function properties(props, key, fallback) {
+  const value = props[key];
+  if (value == null) return fallback;
+  return typeof value === 'number' ? value + 'px' : cssDim(value);
+}
+
+function renderCanvas() {
+  if (!state.tree) return;
+  const screen = $('screen');
+  screen.innerHTML = '';
+  screen.appendChild(element(state.tree));
+  screen.onclick = (event) => {
+    const hit = event.target.closest('.fx');
+    if (!hit) return;
+    event.stopPropagation();
+    select(hit.dataset.id);
+  };
+}
+
+function select(nodeId) {
+  state.selected = nodeId;
+  state.node = state.tree ? indexTree(state.tree)[nodeId] : null;
+  state.pending = {};
+  renderLayers();
+  renderCanvas();
+  const active = $('screen').querySelector('.fx.sel');
+  document.querySelectorAll('#screen .fx.sel').forEach((n) => n.classList.remove('sel'));
+  const target = $('screen').querySelector('[data-id="' + CSS.escape(nodeId) + '"]');
+  if (target) target.classList.add('sel');
+  renderInspector();
+}
+
+// ---------- 属性面板 ----------
+
+function fieldRow(key, label, node, value) {
+  const writable = state.write.includes(key) && node.writable && node.writable[key];
+  const wrap = document.createElement('div');
+  wrap.className = 'field';
+  const lab = document.createElement('label');
+  lab.textContent = label;
+  wrap.appendChild(lab);
+
+  let control;
+  if (key === 'fontWeight') {
+    control = document.createElement('select');
+    for (const weight of ['300', '400', '500', '600', '700', '800']) {
+      const option = document.createElement('option');
+      option.value = weight;
+      option.textContent = weight;
+      if (String(value) === weight) option.selected = true;
+      control.appendChild(option);
+    }
+  } else if (key === 'color') {
+    control = document.createElement('input');
+    control.type = 'color';
+    control.value = /^#[0-9a-f]{6}$/i.test(String(value || '')) ? String(value) : '#242424';
+  } else if (['fontSize', 'padding', 'paddingX', 'paddingY', 'radius'].includes(key)) {
+    control = document.createElement('input');
+    control.type = 'number';
+    control.value = typeof value === 'number' ? value : Number(String(value).replace(/[^\d.-]/g, '')) || '';
+  } else {
+    control = document.createElement('input');
+    control.type = 'text';
+    control.value = value == null ? '' : String(value);
+  }
+
+  control.dataset.prop = key;
+  control.disabled = !writable;
+  control.addEventListener('input', () => {
+    state.pending[key] = control.type === 'number' ? Number(control.value) : control.value;
+    wrap.classList.add('dirty');
+    $('write').disabled = false;
+    localPreview();
+  });
+  if (control.tagName === 'SELECT') control.addEventListener('change', () => {
+    state.pending[key] = control.value;
+    wrap.classList.add('dirty');
+    $('write').disabled = false;
+    localPreview();
+  });
+  wrap.appendChild(control);
+
+  const code = document.createElement('span');
+  code.className = 'code';
+  code.textContent = writable ? '代码 ' + (value == null ? '—' : String(value)) : '只读';
+  wrap.appendChild(code);
+  return wrap;
+}
+
+function renderInspector() {
+  const node = state.node;
+  $('inspector').hidden = !node;
+  $('inspector-empty').hidden = Boolean(node);
+  $('write').disabled = true;
+  if (!node) return;
+
+  $('sel-name').textContent = node.text ? '「' + node.text.slice(0, 24) + '」' : (node.name || node.id);
+  $('sel-type').textContent = node.type + ' · 第 ' + node.line + ' 行 · ' + node.id;
+  $('fields').innerHTML = '';
+  $('readonly-box').innerHTML = '';
+
+  const props = node.props || {};
+  const textKeys = ['text', 'fontSize', 'fontWeight', 'color'];
+  const boxKeys = ['width', 'height', 'padding', 'paddingX', 'paddingY', 'radius', 'visible'];
+  const labels = {
+    text: '文案', fontSize: '字号', fontWeight: '字重', color: '颜色',
+    width: '宽', height: '高', padding: '内边距', paddingX: '左右内距',
+    paddingY: '上下内距', radius: '圆角', visible: '可见',
+  };
+
+  if (node.text) $('fields').appendChild(fieldRow('text', labels.text, node, node.text));
+  for (const key of textKeys.slice(1)) {
+    if (props[key] != null && key !== 'text') $('fields').appendChild(fieldRow(key, labels[key], node, props[key]));
+  }
+  for (const key of boxKeys) {
+    if (props[key] != null && key !== 'visible') $('fields').appendChild(fieldRow(key, labels[key], node, props[key]));
+  }
+
+  const shown = new Set(['text', 'fontSize', 'fontWeight', 'color', 'width', 'height', 'padding', 'paddingX', 'paddingY', 'radius', 'visible']);
+  const others = Object.entries(props).filter(([k]) => !shown.has(k) && props[k] != null && props[k] !== '');
+  if (others.length) {
+    $('readonly-box').innerHTML = '<div class="readonly" style="margin-top:12px;color:#a79cba">代码里读到、这里只展示</div>' +
+      others.map(([k, v]) => '<div class="readonly"><span>' + esc(k) + '</span><b title="' + esc(String(v)) + '">' + esc(String(v)) + '</b></div>').join('');
+  }
+
+  $('write-note').innerHTML = state.write.length
+    ? '写回会改真实文件，改前自动备份到工程的 <code>.vibe-backup</code>。'
+    : '这个工程只读：没有识别到可写的位置。';
+}
+
+function localPreview() {
+  if (!state.node) return;
+  const target = $('screen').querySelector('[data-id="' + CSS.escape(state.node.id) + '"]');
+  if (!target) return;
+  for (const [key, value] of Object.entries(state.pending)) {
+    if (key === 'fontSize') target.style.fontSize = value + 'px';
+    else if (key === 'fontWeight') target.style.fontWeight = String(value);
+    else if (key === 'color') target.style.color = value && value[0] === '#' ? value : target.style.color;
+    else if (key === 'radius') target.style.borderRadius = value + 'px';
+    else if (key === 'width') target.style.width = cssDim(value) || target.style.width;
+    else if (key === 'height') target.style.height = cssDim(value) || target.style.height;
+    else if (key === 'padding') target.style.padding = cssDim(value) || target.style.padding;
+    else if (key === 'paddingX') { target.style.paddingLeft = value + 'px'; target.style.paddingRight = value + 'px'; }
+    else if (key === 'paddingY') { target.style.paddingTop = value + 'px'; target.style.paddingBottom = value + 'px'; }
+    else if (key === 'text') target.firstChild && (target.firstChild.nodeValue = value);
+  }
+}
+
+// ---------- 写回 ----------
+
+async function writeBack() {
+  if (!state.node || !Object.keys(state.pending).length) return;
+  const nodeId = state.node.id;
+  const entries = Object.entries(state.pending);
+  const button = $('write');
+  button.disabled = true;
+  button.textContent = '写入中…';
+  let done = 0;
+  try {
+    for (const [prop, value] of entries) {
+      const res = await api('set', { dir: state.dir, page: state.page.id, adapter: state.adapter, nodeId, prop, value });
+      if (res.changed) {
+        done += 1;
+        state.changes.unshift({
+          prop, from: res.from, to: res.to,
+          file: res.file, line: state.node.line,
+          time: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+        });
+      }
+    }
+    renderChanges();
+    await loadPage(state.page.id);
+    select(nodeId);
+    toast(done ? '已写回 ' + done + ' 处修改，重新读取确认生效' : '值没有变化，未改动文件');
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    button.textContent = '写回工程';
+    button.disabled = true;
+  }
+}
+
+function renderChanges() {
+  $('change-count').textContent = String(state.changes.length);
+  $('changes').innerHTML = state.changes.length
+    ? state.changes.map((c) =>
+        '<div class="item"><b>' + esc(c.prop) + '</b> ' + esc(String(c.from)) + ' → ' + esc(String(c.to)) +
+        '<small>' + esc(shortPath(c.file)) + ' · 第 ' + c.line + ' 行 · ' + c.time + '</small></div>').join('')
+    : '<span class="inspector-empty">还没有写回。</span>';
+}
+
+function shortPath(file) {
+  const parts = String(file).split('/');
+  return parts.slice(-2).join('/');
+}
+
+// ---------- 源码 ----------
+
+async function showSource() {
+  if (!state.node) return;
+  try {
+    const res = await api('source', { dir: state.dir, page: state.page.id, adapter: state.adapter, nodeId: state.node.id });
+    $('source-title').textContent = res.rel + ' · 第 ' + res.line + ' 行';
+    $('source-code').innerHTML = res.lines.map((l) =>
+      '<span class="' + (l.no === res.line ? 'hot' : '') + '"><span class="no">' + l.no + '</span>' + esc(l.text) + '</span>').join('');
+    $('source-dialog').showModal();
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+// ---------- 事件 ----------
+
+function esc(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+$('back').onclick = () => (location.href = '/android');
+$('open').onclick = () => openDir($('dir').value.trim());
+$('reload').onclick = () => state.page && loadPage(state.page.id);
+$('dir').addEventListener('keydown', (event) => { if (event.key === 'Enter') openDir($('dir').value.trim()); });
+$('pages').onclick = (event) => {
+  const button = event.target.closest('[data-page]');
+  if (button) loadPage(button.dataset.page);
+};
+$('layers').onclick = (event) => {
+  const button = event.target.closest('[data-node]');
+  if (button) select(button.dataset.node);
+};
+$('write').onclick = writeBack;
+$('source').onclick = showSource;
+$('source-close').onclick = () => $('source-dialog').close();
+$('demo').onclick = () => openDir('/Users/zx/Downloads/Vibe-Workbench/tests/fixtures/compose-horizon');
+$('pick').onclick = () => $('dir').focus();
+
+const asked = new URLSearchParams(location.search).get('dir');
+const remembered = asked || localStorage.getItem('vibe.foundation.dir');
+if (remembered) {
+  $('dir').value = remembered;
+  if (asked) openDir(asked);
+}
+</script>
+</body></html>

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>迁移 Vibe 工作台项目</title>
+<style>
+body{font:16px/1.65 system-ui,sans-serif;color:#251f34;background:#f4f1f8;margin:0;padding:32px 16px}
+main{max-width:42rem;margin:4vh auto;background:white;border:1px solid #e6dff0;border-radius:16px;padding:24px}
+input,button{font:inherit}button{background:#6443cd;color:white;border:0;border-radius:8px;padding:8px 14px;margin-top:12px}
+button:disabled{opacity:.5}a{color:#5333b7}
+</style>
+<main>
+<h1>迁移 Vibe 工作台项目</h1>
+<p>选择压缩包里的「浏览器项目备份.json」。导入后，设计稿、切图和安卓工程会按原项目编号对应。</p>
+<input id="file" aria-label="选择浏览器项目备份" type="file" accept=".json,application/json">
+<br><button id="import">导入项目</button>
+<p id="status" role="status"></p>
+<a href="/">打开工作台</a>
+</main>
+<script>
+const file=document.getElementById('file'),button=document.getElementById('import'),status=document.getElementById('status');
+function openDb(name,table){
+ return new Promise((resolve,reject)=>{
+  const request=indexedDB.open(name,1);
+  request.onupgradeneeded=()=>request.result.createObjectStore(table);
+  request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+ });
+}
+function write(db,table,entries,requireEmpty=false){
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction(table,'readwrite'),store=tx.objectStore(table);
+  tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+  const put=()=>{for(const [key,value] of entries)store.put(value,key);};
+  if(requireEmpty){
+   const check=store.get('workspace');
+   check.onsuccess=()=>{
+    if(check.result){
+     reject(new Error('这个浏览器已有工作台项目。请在新的 Chrome 用户配置中导入，避免覆盖。'));
+     tx.abort();
+    }else put();
+   };
+  }else put();
+ });
+}
+button.onclick=async()=>{
+ if(!file.files[0]){status.textContent='请先选择浏览器项目备份。';return;}
+ button.disabled=true;
+ let db,contexts;
+ try{
+  const data=JSON.parse(await file.files[0].text());
+  if(data.format!=='vibe-migration-1'||!Array.isArray(data.workspace?.projects)||!Array.isArray(data.contexts))throw Error('无法识别备份文件。');
+  db=await openDb('vibe-workbench','projects');
+  await write(db,'projects',[['workspace',data.workspace]],true);
+  contexts=await openDb('vibe-native-handoff','contexts');
+  await write(contexts,'contexts',data.contexts);
+  status.textContent='已导入 '+data.workspace.projects.length+' 个项目。请点击「打开工作台」。';
+ }catch(e){status.textContent=e.message;}finally{db?.close();contexts?.close();button.disabled=false;}
+};
+</script></html>

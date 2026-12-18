@@ -1,0 +1,21 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>小灶食谱</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f6ee;font:15px system-ui,-apple-system,sans-serif;color:#273329}button,input{font:inherit}button{cursor:pointer}main{max-width:740px;margin:auto;padding:18px}.hero{background:#dce8d6;padding:23px 18px;border-radius:18px}.kicker{font-weight:750;letter-spacing:.13em;font-size:13px;margin:0 0 8px}h1{font-size:36px;letter-spacing:-.08em;line-height:1.1;margin:0}p{line-height:1.55}.hero p:last-of-type{margin:9px 0 12px}input{border:1px solid #abbda4;border-radius:10px;background:#fff;width:100%;padding:9px 11px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}h2{font-size:20px;margin:16px 0 9px}.card{display:grid;gap:5px;text-align:left;border:1px solid #dcded2;padding:8px;background:#fff;color:inherit;border-radius:14px}.picture{min-height:87px;display:grid;place-items:center;background:var(--tile);border-radius:8px;font-size:38px}.card small{color:#556353}.card:hover{border-color:#527856}dialog{border:0;border-radius:15px;padding:16px;max-width:90vw}dialog::backdrop{background:#19251c88}[hidden]{display:none!important}
+</style></head><body><main><section class="hero"><p class="kicker">✳ 小灶食谱</p><h1>今天吃什么？</h1><p>用手边的食材，做一顿好饭。</p><input id="search" aria-label="搜索食谱" type="search" placeholder="搜菜名或食材"></section><h2>家常菜单</h2><div class="grid" id="cards"></div><p id="empty" hidden>没有找到食谱。</p><dialog id="details"><h2 id="name"></h2><p id="steps"></p><form method="dialog"><button>关闭</button></form></dialog></main>
+<script>
+const recipes=[['番茄炒蛋','番茄 鸡蛋','🍅','#f9e1d5','15 分钟','先炒鸡蛋盛出，再炒软番茄。倒入鸡蛋翻匀，加盐调味。'],['牛油果吐司','牛油果 吐司','🥑','#e3edd7','10 分钟','烤脆吐司，将牛油果加柠檬汁捣碎，铺在吐司上。'],['葱油拌面','葱 面','🍜','#f5e4c7','20 分钟','小火炸香葱段，拌入生抽和糖。将葱油汁与煮好的面拌匀。'],['蒜香蘑菇','口蘑 大蒜','🍄','#ede1d8','15 分钟','口蘑切块煎至金黄，加入蒜末炒香，加盐和黑胡椒。']];
+const $=id=>document.getElementById(id);
+function render(){
+ const key=$('search').value.trim();
+ const list=recipes.filter(([name,ingredients])=>name.includes(key)||ingredients.includes(key));
+ $('empty').hidden=!!list.length;
+ $('cards').replaceChildren(...list.map(([name,ingredients,icon,color,time,steps])=>{
+  const card=document.createElement('button');
+  card.className='card';
+  card.innerHTML='<span class="picture" aria-hidden="true" style="--tile:'+color+'">'+icon+'</span><strong>'+name+'</strong><small>'+time+'</small>';
+  card.onclick=()=>{$('name').textContent=name;$('steps').textContent=steps;$('details').showModal();};
+  return card;
+ }));
+}
+$('search').addEventListener('input',render);render();
+</script></body></html>
