@@ -44,14 +44,19 @@ test('同一份定稿条目用于开发和验收，缺页及定稿不一致均�
   assert.throws(()=>validatePrdItems([items[0],items[0]],true),/重复/);
 });
 
-test('编辑 PRD 或页面使旧实测失效，切换当前画板和执行其他质量检查保留验收记录',()=>{
+test('相关页面及数据变化使旧实测失效，无关 PRD 正文和当前画板变化保留记录',()=>{
   const document={prd:'确认的正文',prdItems:validatePrdItems([
-    {id:'link',pageId:'home',title:'跳转',action:'点击',expected:'打开页面'},
+    {id:'link',pageId:'home',title:'跳转',action:'点击',expected:'打开页面',dataKeys:['count']},
   ],true),pages:[{id:'home',root:{action:{type:'navigate',target:'tools'}}},{id:'tools'}],activePage:'home'};
   const report=prdAcceptance(document);
   const saved={key:report.key,results:prdReviewResults(report,[{id:'link',status:'passed',note:'已打开'}])};
   assert.equal(prdAcceptance({...document,activePage:'tools',features:{quality:{replay:{passed:true}}}},saved).items[0].status,'passed');
-  assert.equal(prdAcceptance({...document,prd:'修改后的正文'},saved).items[0].status,'unverified');
+  assert.equal(prdAcceptance({...document,prd:'修改后的正文'},saved).items[0].status,'passed');
+  assert.equal(prdAcceptance({...document,appState:{values:{count:'3'}}},saved).items[0].status,'unverified');
+  assert.equal(prdAcceptance({...document,pages:[document.pages[0],{id:'tools',root:{text:'已变更'}}]},saved).items[0].status,'unverified');
+  const oldEvidence={key:report.key,results:saved.results.map(entry=>({...entry,fingerprint:'a'.repeat(64)}))};
+  assert.equal(prdAcceptance(document,oldEvidence).items[0].status,'passed');
+  assert.equal(prdAcceptance({...document,appState:{values:{count:'3'}}},oldEvidence).items[0].status,'unverified');
   document.pages[0].root.action={type:'toast',message:'点击'};
   assert.equal(prdAcceptance(document,saved).items[0].status,'unverified');
 });

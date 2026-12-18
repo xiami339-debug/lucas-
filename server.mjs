@@ -1,3 +1,4 @@
+import { workbenchBuildId } from './lib/workbench-build.mjs';
 import { workflowInstructions } from './lib/agent-workflow.mjs';
 import { createServer } from 'node:http';
 import { execFile, spawn } from 'node:child_process';
@@ -8,14 +9,14 @@ import { mkdir, mkdtemp, readFile, realpath, stat, writeFile, rename, rm } from 
 import { homedir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { auditInteractions, autofillInteractions, createNativeWorkbench, mergeNativePage, nativeContract } from './android-native.mjs';
+import { auditInteractions, autofillInteractions, createNativeWorkbench, figmaActionConflicts, mergeNativePage, nativeContract } from './android-native.mjs';
 import { createFoundationRoutes } from './lib/foundation/routes.mjs';
 import { createFigmaImporter } from './lib/figma-import.mjs';
 import { createDesignSpecStore } from './lib/design-spec-store.mjs';
 import { createMeiyeIcons } from './lib/meiye-icons.mjs';
 import { createHandoff } from './lib/handoff/index.mjs';
 import { invokeWorkBuddyCode } from './lib/workbuddy-code.mjs';
-import { buildPrdPrompt, validatePrd, validatePrdItems, prdDevelopmentText, prdSource } from './lib/prd.mjs';
+import { buildPrdPrompt, isPassedReviewStatus, prdAcceptance, validatePrd, validatePrdItems, prdDevelopmentText, prdSource } from './lib/prd.mjs';
 import { buildFeaturePrompt } from './lib/feature-plan.mjs';
 import { bindPagesWithAI } from './lib/ai-page-bind.mjs';
 import { loadTokens, promptFragment, colorFragment } from './tokens/tokens.mjs';
@@ -50,7 +51,7 @@ const canvasOptions = [defaultCanvas, ...Object.keys(canvasPresets).filter(size 
 const port = Number(process.env.VIBE_PORT || 8266);
 const origin = 'http://127.0.0.1:' + port;
 const session = randomUUID();
-const native = createNativeWorkbench({base,port,session,ai:{analyzeFeatures:(document,options)=>analyzeFeaturesWithAI(document,options)}});
+const native = createNativeWorkbench({base,port,session,ai:{analyzeFeatures:(document,options)=>analyzeFeaturesWithAI(document,options),runPlanTask:(input)=>runPlanTaskAI(input)}});
 const foundation = createFoundationRoutes({session});
 const handoffTimeoutValue=Number(process.env.VIBE_HANDOFF_TIMEOUT_MS||1800000);
 const handoffTimeoutMs=Number.isFinite(handoffTimeoutValue)?Math.max(60000,Math.min(6*3600000,handoffTimeoutValue)):1800000;
@@ -59,6 +60,26 @@ const data = join(base, '.workspace');
 // 设计规范包（Figma 导出 zip）：导入后作为「按设计规范还原」的数据源，按画板名匹配页面，不替代 Figma 图层流程。
 const designSpecs = createDesignSpecStore({ dataDir: data, chrome: process.env.VIBE_CHROME_BIN || '' });
 // 用规范数据还原单个页面并保留图片素材：供 /jobs 单页还原与 /design-spec/rebuild 批量重建共用。
+function nativeSpecForPage(name, previous, figma) {
+  const fileKey=String(figma?.url||'').match(/\/(?:design|file|proto)\/([^/?#]+)/)?.[1];
+  const source=figma?.nodeId?{...figma,fileKey:figma.fileKey||fileKey}:previous?.figmaSource?.designSpecBinding||previous?.figmaSource?.designSpec||{};
+  return designSpecs.nativeForPage(name,source);
+}
+
+function describeDesignSpec(spec) {
+  const images=[];
+  const warnings=[...(spec.warnings||[])];
+  function visit(node) {
+    if(node.type==='Image'){
+      if(node.props?.src)images.push(node.name);
+      else warnings.push('图层「'+node.name+'」缺少图片素材。');
+    }
+    for(const child of node.children||[])visit(child);
+  }
+  visit(spec.root);
+  return {source:'设计规范包 · '+spec.matchedName,images,warnings:[...new Set(warnings)]};
+}
+
 function applyDesignSpecToPage(document, target, specNative) {
   const previous=document.pages.find(page=>page.id===target.id);
   const generated=structuredClone(specNative.root);
@@ -175,6 +196,7 @@ await mkdir(data, { recursive: true });
 await readEngineState();
 const figmaImporter=createFigmaImporter();
 const app = await readFile(join(base, 'index.html'), 'utf8');
+const buildId = await workbenchBuildId();
 const sample = await readFile(join(base, 'sample.html'), 'utf8');
 
 function reply(response, status, value) {
@@ -209,9 +231,21 @@ function imageBytes(source) {
   if (bytes.length > 40 * 1024 * 1024) throw new Error('设计稿需小于 40 MB。');
   return { ext: match[1], bytes };
 }
+const prdPhases=new WeakMap();
 function issue(job, text) {
   job.message = text;
-  job.updated = Date.now();
+  const now=Date.now();
+  if(job.kind==='prd'){
+    const current=prdPhases.get(job)||{phase:'connecting',at:job.startedAt};
+    const phase=job.status==='running'?job.phase:'finished';
+    if(phase!==current.phase){
+      const timing=job.timing ||= {};
+      timing[current.phase+'Ms']=(timing[current.phase+'Ms']||0)+Math.max(0,now-current.at);
+      prdPhases.set(job,{phase,at:now});
+      if(phase==='finished')timing.totalMs=Math.max(0,now-job.startedAt);
+    }
+  }
+  job.updated = now;
 }
 async function checkpoint(job) {
   const control=controls.get(job);
@@ -275,8 +309,8 @@ async function saveAndroidRun(job){
 const prdRunLog=join(data,'prd-runs');
 const validProjectId=id=>typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id);
 function prdRunView(job){
-  const {id,projectId,status,message,startedAt,result}=jobView(job);
-  return {id,projectId,status,message,startedAt,result,source:job.prdSource};
+  const {id,projectId,status,message,startedAt,result,timing}=jobView(job);
+  return {id,projectId,status,message,startedAt,result,timing,source:job.prdSource};
 }
 async function savePrdRun(job){
   if(job.kind!=='prd'||!validProjectId(job.projectId))return;
@@ -428,7 +462,7 @@ async function codexAttempt({ prompt, dir, schema, image, contextImage, job, tim
           }
           if (event.type === 'turn.started' && job.kind !== 'design') {
             job.phase = 'working';
-            issue(job, {plan:'Codex 正在整理需求、参考和 A/B/C 提示词。',wireframe:job.stage==='layout'?'正在把三套提示词分别转换成灰度框架。':'Lucas 正在准备 A/B/C 三套提示词。',android:'Codex 正在生成可点选的原生安卓元素。',code:'Codex 正在编写或修改网页源码。',revise:'正在更新方案 '+job.variant+' 的框架…',effect:'Codex 正在处理效果图请求…',reconstruct:'正在根据高保真定稿重建可编辑元素…',trace:'正在读取效果图中的排版和模块…',icon:'正在复刻指定模块的图标…','asset-detect':'Codex 正在识别图片、背景和图标的范围…','asset-repair':'Codex 正在处理单张素材修复请求…'}[job.kind]||'Codex 正在处理任务…');
+            issue(job, {plan:'Codex 正在整理需求、参考和 A/B/C 提示词。',wireframe:job.stage==='layout'?'正在把三套提示词分别转换成灰度框架。':'Lucas 正在准备 A/B/C 三套提示词。',android:'Codex 正在生成可点选的原生安卓元素。',code:'Codex 正在编写或修改网页源码。',revise:'正在更新方案 '+job.variant+' 的框架…',effect:'Codex 正在处理效果图请求…',reconstruct:'正在根据高保真定稿重建可编辑元素…',trace:'正在读取效果图中的排版和模块…',icon:'正在复刻指定模块的图标…','asset-detect':'Codex 正在识别图片、背景和图标的范围…','asset-repair':'Codex 正在处理单张素材修复请求…'}[job.kind]||(job.kind==='prd'?'Codex 已连接，正在起草 PRD。':'Codex 正在处理任务…'));
           }
           if (['effect','asset-repair'].includes(job.kind)&&event.type==='item.started'&&event.item.type==='image_generation') {
             issue(job,job.kind==='asset-repair'?'ImageGen 正在修复这张素材…':'ImageGen 正在生成效果图…');
@@ -574,6 +608,75 @@ async function workbuddyCodeText({prompt,dir,schema,image,job,timeout=300000}){
   }finally{control.process=null;}
 }
 
+// 开发计划单项执行：调用当前引擎为一条 PRD 任务产出最小修改补丁（只允许改关联页面/控件）。
+async function runPlanTaskAI({projectId,revision,task,prdItem,document:projectDocument,signal,timeout=180000}){
+  if(activeJobView())throw Object.assign(new Error('当前有生成任务运行，请稍后重试。'),{retryable:true});
+  const provider=currentProvider;
+  const id=randomUUID();
+  const job={id,kind:'plan-task',provider,status:'running',phase:'connecting',message:'正在执行开发计划：'+task.title,startedAt:Date.now(),updated:Date.now(),timeoutMs:timeout,projectId};
+  const control={controller:new AbortController()};
+  controls.set(job,control);
+  if(signal){
+    if(signal.aborted)control.controller.abort(signal.reason||new Error('任务已停止'));
+    else signal.addEventListener('abort',()=>control.controller.abort(signal.reason||new Error('任务已停止')),{once:true});
+  }
+  jobs.set(id,job);
+  while(jobs.size>=6)jobs.delete(jobs.keys().next().value);
+  const dir=await mkdtemp(join(data,'job-'));
+  try{
+    const schema=join(dir,'response-schema.json');
+    await writeFile(schema,JSON.stringify(objectSchema({summary:string,blocker:string,ops:string})));
+    const page=(projectDocument.pages||[]).find(pg=>pg.id===task.pageId)||null;
+    const trim=node=>{
+      if(!node)return null;
+      const props={};
+      for(const [key,value] of Object.entries(node.props||{})){
+        if(key==='src'||key==='gradient'||key==='shadows'||key==='spans')continue;
+        props[key]=value;
+      }
+      if(typeof node.props?.src==='string'&&node.props.src)props.hasImage=true;
+      return {id:node.id,type:node.type,name:node.name,text:node.text||'',props,action:node.action||null,children:(node.children||[]).slice(0,40).map(trim)};
+    };
+    const prompt=[
+      '你是 Android 原生页面开发执行器。只实现下面这一条 PRD 需求，并返回可直接应用的最小修改补丁。',
+      '约束（必须遵守）：',
+      '1. 只能修改 task.pageId 对应页面；当 task.nodeIds 非空时，只能修改其中列出的节点。禁止改动其它页面、节点结构、图片素材 src、children、样式集合。',
+      '2. 保留已有设计与已有交互，只改本条需求真正需要的属性/文案/动作/数据，不要重写整个页面。',
+      '3. 业务动作必须使用当前运行时真实支持的动作：navigate、back、toggle、cycle、adjust、patch、prompt、openMenu、closeMenu、filter、count、addItemDialog、appendItem、removeItem、clearInput、saveData、spinWheel、toast（仅信息提示）。',
+      '4. 禁止用 toast 的「操作成功/已提交/支付成功/已发送/即将上线」等文案冒充业务结果；缺页面、缺控件、缺数据字段、缺接口或运行时能力不支持的，必须把原因写进 blocker 并让 ops 返回空数组 []，不要伪造成功。',
+      '5. ops 是 JSON 字符串，解析后为数组。每个操作对象只能是：',
+      '   {"op":"setAction","pageId":"...","nodeId":"...","action":{...}}',
+      '   {"op":"removeAction","pageId":"...","nodeId":"..."}',
+      '   {"op":"setText","pageId":"...","nodeId":"...","text":"..."}',
+      '   {"op":"setProps","pageId":"...","nodeId":"...","props":{...}}（只能改字号/颜色/间距/宽高/可见等非素材属性）',
+      '   {"op":"setDataValue","key":"...","value":"..."} / {"op":"setDataList","key":"...","items":[{"text":"...","weight":1}]}',
+      '6. 如果当前页面已经满足该需求且无需修改，不要编造改动，在 blocker 说明「已满足或无法自动确认：...」并返回空 ops，由人工确认。',
+      '输出 JSON：{"summary":"中文结果说明","blocker":"无法实现的原因；可执行时为空字符串","ops":"JSON 字符串数组"}。',
+      '当前任务：'+JSON.stringify({id:task.id,prdId:task.prdId,title:task.title,implementation:task.implementation,verification:task.verification,pageId:task.pageId,nodeIds:task.nodeIds}),
+      '对应 PRD 条目：'+JSON.stringify(prdItem||{}),
+      '可用页面：'+JSON.stringify((projectDocument.pages||[]).map(pg=>({id:pg.id,name:pg.name}))),
+      '当前页面相关节点：'+JSON.stringify({
+        pageId:task.pageId,pageName:page?.name||'',
+        pageTree:page?trim(page.root):null,
+        linkedNodes:task.nodeIds.length?task.nodeIds.map(id=>{let found=null;const walk=n=>{if(!n||found)return;if(n.id===id){found=n;return;}(n.children||[]).forEach(walk);};if(page)walk(page.root);return trim(found);}).filter(Boolean):null,
+        appState:projectDocument.appState||{lists:{},values:{},result:''},
+      }).slice(0,60000),
+    ].join('\n\n');
+    const raw=await textModel({prompt,dir,schema,job,timeout});
+    const result=JSON.parse(raw);
+    let ops=result.ops;
+    if(typeof ops==='string'){
+      const trimmed=ops.trim();
+      if(!trimmed)ops=[];
+      else{try{ops=JSON.parse(trimmed);}catch{throw new Error('开发计划执行结果不是有效的操作数组。');}}
+    }
+    return {summary:String(result.summary||'').slice(0,400),blocker:String(result.blocker||'').slice(0,600),ops:Array.isArray(ops)?ops:[]};
+  }finally{
+    controls.delete(job);jobs.delete(id);
+    await rm(dir,{recursive:true,force:true}).catch(()=>{});
+  }
+}
+
 function textModel(options) {
   const provider = providerOf(options.job);
   // 交接模式优先：带参考图的任务也交给 WorkBuddy，把本机图片路径写进任务，不再偷偷走 Codex
@@ -640,10 +743,18 @@ async function run(job, input) {
     const schema = join(dir,'response-schema.json');
     let brief = String(input.brief || '').slice(0,12000);
     if (job.kind === 'prd') {
-      await writeFile(schema, JSON.stringify(objectSchema({markdown:string,items:{type:'array',items:objectSchema({title:string,page:string,action:string,expected:string})}})));
+      await writeFile(schema, JSON.stringify(objectSchema({markdown:string,items:{type:'array',items:objectSchema({
+        title:string,page:string,action:string,expected:string,control:string,
+        businessRules:{type:'array',items:string},dataKeys:{type:'array',items:string},dependencies:{type:'array',items:string},
+        acceptanceMethod:string,acceptanceSteps:{type:'array',items:string}
+      })}})));
       issue(job,'正在用 AI 起草产品需求文档…');
-      const result = JSON.parse(await textModel({prompt:buildPrdPrompt(input)+'\n\n'+await workflowInstructions(base,'prd'),dir,schema,job,timeout:150000}));
-      return {markdown:validatePrd(result.markdown),items:validatePrdItems(result.items)};
+      const result = JSON.parse(await textModel({prompt:buildPrdPrompt(input),dir,schema,job,timeout:150000}));
+      const items=validatePrdItems(result.items.map(({acceptanceMethod,acceptanceSteps,...item})=>({
+        ...item,
+        ...(acceptanceSteps?.length||acceptanceMethod?{acceptance:{method:acceptanceMethod||'either',steps:acceptanceSteps||[]}}:{}),
+      })));
+      return {markdown:validatePrd(result.markdown),items};
     }
     if(job.kind==='development-plan'){
       const project=await native.load(String(input.projectId||''));
@@ -707,7 +818,7 @@ async function run(job, input) {
         const name=String(target.name||previous?.name||'页面').slice(0,60);
         // 设计规范包优先：规范里有同名画板时，直接用规范数据还原（渐变、阴影/模糊、旋转、字体行高字距等），
         // 覆盖的是当前目标页；规范里没有的画板继续走下面的 Figma 图层或 AI 还原流程。
-        const specNative=await designSpecs.nativeForPage(name,previous?.figmaSource?.designSpecBinding||previous?.figmaSource?.designSpec||input.figma||{});
+        const specNative=await nativeSpecForPage(name,previous,input.figma);
         if(specNative?.root){
           const next=applyDesignSpecToPage(project.document,{id:target.id,name,version:target.version},specNative);
           await native.saveFromModel(project.id,next,expectedRevision);
@@ -715,7 +826,7 @@ async function run(job, input) {
           return {projectId:project.id,pageId:target.id,summary:'已按设计规范包生成原生页面（画板「'+(specNative.matchedName||name)+'」）。'+(notes?' '+notes:'')};
         }
         if(input.figmaNative?.root){
-          const next=mergeNativePage(project.document,{id:target.id,name,version:target.version,replaceDesign:true},{root:input.figmaNative.root});
+          const next=mergeNativePage(project.document,{id:target.id,name,version:target.version,replaceDesign:true,preserveActions:true},{root:input.figmaNative.root});
           // Figma assets are real exported bytes, restored after the ordinary model merge sanitizes images.
           const restore=(source,destination)=>{
             if(!source.props?.borderColor)destination.props.borderWidth=0;
@@ -1148,7 +1259,7 @@ const server=createServer(async (request,response) => {
   if (await native.handle(request,response,url)) return;
   if (url.pathname === '/' && request.method === 'GET') {
     response.writeHead(200,{
-      'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
+      'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Lucas-Build':buildId,
       'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
       'Content-Security-Policy':"frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
     });
@@ -1185,6 +1296,62 @@ const server=createServer(async (request,response) => {
   if (request.headers['x-workbench-session'] !== session) return reply(response,403,{error:'工作台已重启，请刷新页面。'});
   try {
     if (await foundation.handle(request,response,url)) return;
+    if (url.pathname === '/android-progress' && request.method === 'GET') {
+      const id=url.searchParams.get('project')||'';
+      if (!/^[a-f0-9-]{36}$/i.test(id)) return reply(response,400,{error:'工程编号无效。'});
+      let project;
+      try { project=await native.load(id); }
+      catch (error) { if(error.code==='ENOENT')return reply(response,200,{}); throw error; }
+      const document=project.document;
+      const items=prdAcceptance(document,project.prdReview)?.items||[];
+      return reply(response,200,{
+        versions:Object.fromEntries(document.pages.map(page=>[page.id,page.designVersion||null])),
+        itemIds:items.map(item=>item.id),
+        items:items.length,
+        unmapped:items.filter(item=>!item.pageId).length,
+        missing:items.filter(item=>item.pageId&&item.issue).length,
+        remaining:items.filter(item=>!isPassedReviewStatus(item.status)).length,
+        referencePending:Boolean(document.referencePending),
+        delivered:project.artifact?.deliveryMode==='verified'&&project.artifact.revision===project.revision,
+      });
+    }
+    if (url.pathname === '/restore-preflight' && request.method === 'POST') {
+      if(request.headers.origin!==origin)return reply(response,403,{error:'请从工作台检查。'});
+      const input=await payload(request);
+      if(!/^[a-f0-9-]{36}$/i.test(input.projectId||'')||!Array.isArray(input.pages)||!input.pages.length||input.pages.length>60){
+        return reply(response,400,{error:'检查目标无效。'});
+      }
+      const {document}=await native.load(input.projectId);
+      const reports=[];
+      for(const target of input.pages){
+        const previous=document.pages.find(page=>page.id===target.id);
+        const name=String(target.name||previous?.name||'页面').slice(0,60);
+        const spec=await nativeSpecForPage(input.specOnly?previous?.name:name,previous,input.specOnly?null:target.figma);
+        if(spec?.root){
+          const report=describeDesignSpec(spec);
+          try {
+            applyDesignSpecToPage(document,{id:target.id,name,version:target.version},spec);
+          }catch(error){report.blocker=error.message;}
+          reports.push({name,...report});
+        }else if(input.specOnly){
+          reports.push({name,source:'设计规范包',warnings:[],images:[],blocker:'找不到匹配的规范画板，请重新关联。'});
+        }else if(target.layers){
+          const strings=list=>Array.isArray(list)?list.filter(value=>typeof value==='string').map(value=>value.slice(0,500)):[];
+          const layerTypes=Array.isArray(target.layers.types)?target.layers.types.filter(layer=>typeof layer?.id==='string'&&typeof layer?.type==='string'):[];
+          const conflicts=figmaActionConflicts(previous,layerTypes);
+          reports.push({name,source:'Figma 图层',images:strings(target.layers.images),warnings:strings(target.layers.warnings),
+            ...(conflicts.length?{blocker:'新版会移除已绑定动作，请先确认并解除这些绑定：'+conflicts.join('、')}:{})});
+        }else if(target.figma){
+          reports.push({name,source:'Figma 截图',warnings:[],images:[],blocker:'当前定稿仅有 Figma 截图。请回工作台重新读取图层并定稿。'});
+        }else{
+          const warning=target.hasImage
+            ?'效果图没有图层数据，生成前无法确认按钮是否可编辑或图片是否齐全。'+(target.cuts?'已准备 '+target.cuts+' 张切图。':'当前未准备切图。')
+            :'将按需求生成。当前没有设计图层或素材可检查。';
+          reports.push({name,source:target.hasImage?'效果图':'项目需求',warnings:[warning],images:[]});
+        }
+      }
+      return reply(response,200,{reports});
+    }
     // 设计规范包：导入 Figma 导出的 zip（原始二进制）、查询当前规范、移除。
     if (url.pathname === '/design-spec') {
       if (request.method === 'GET') return reply(response,200,await designSpecs.status());
@@ -1213,7 +1380,7 @@ const server=createServer(async (request,response) => {
       for (const target of project.document.pages) {
         if (only && !only.has(target.id)) continue;
         if (!input.force && !only && target.figmaSource?.designSpec) continue;
-        const specNative = await designSpecs.nativeForPage(target.name,target.figmaSource?.designSpecBinding||target.figmaSource?.designSpec||{});
+        const specNative = await nativeSpecForPage(target.name,target);
         if (!specNative?.root) { skipped.push({ id: target.id, name: target.name, reason: '未找到对应画板 ID，或同名画板需要手动关联' }); continue; }
         document = applyDesignSpecToPage(document, { id: target.id, name: target.name, version: target.designVersion }, specNative);
         rebuilt.push({ id: target.id, name: target.name, matchedName: specNative.matchedName || target.name, warnings: specNative.warnings || [] });
@@ -1233,16 +1400,23 @@ const server=createServer(async (request,response) => {
         const abort=()=>controller.abort();
         response.once('close',abort);
         response.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store','X-Accel-Buffering':'no'});
-        const send=value=>{if(!response.destroyed&&!response.writableEnded)response.write(JSON.stringify(value)+'\n');};
+        let streamEnded=false,lastSentAt=Date.now();
+        const send=value=>{if(streamEnded||response.destroyed||response.writableEnded)return;lastSentAt=Date.now();response.write(JSON.stringify(value)+'\n');};
+        // 读取节点、批量导出或下载单张大图时可能几十秒没有阶段更新；定时发心跳，
+        // 让浏览器知道服务仍在工作，不会把慢请求误判成超时并中止（否则后台白干、用户看到「导入已超时」）。
+        const heartbeat=setInterval(()=>{if(Date.now()-lastSentAt>=4000)send({type:'heartbeat'});},4000);
+        heartbeat.unref?.();
         try{
+          const startedAt=Date.now();
           const result=await figmaImporter.layers(input,{signal:controller.signal,progress:message=>send({type:'progress',message})});
+          console.log('[figma:layers]',input.id,'素材',result.native?.assets?.length||0,'层',(result.native?.warnings?.length||0),'条提示','耗时',((Date.now()-startedAt)/1000).toFixed(1)+'秒');
           send({type:'result',value:result});
         }catch(error){
           // 把底层原因写进服务日志，界面上只显示简短中文提示。
           console.error('[figma:layers]', error?.message||error, '| cause:', error?.cause?.code||error?.cause?.message||'-');
           send({type:'error',error:error?.message||String(error)});
         }
-        finally{response.removeListener('close',abort);response.end();}
+        finally{streamEnded=true;clearInterval(heartbeat);response.removeListener('close',abort);response.end();}
         return;
       }
       try{

@@ -27,34 +27,54 @@ if [[ -n "${HTTPS_PROXY:-${https_proxy:-}}" ]]; then
   export no_proxy="$NO_PROXY"
   node_flags+=(--use-env-proxy)
 fi
-port=${VIBE_PORT:-8266}
+port=${VIBE_PORT:-8267}
+export VIBE_PORT="$port"
 address="http://127.0.0.1:$port"
 if ! command -v node >/dev/null || ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)'; then
   print '需要 Node.js 22 或更新版本。安装后再次双击此文件。'
   read -r '?按回车关闭窗口。'
   exit 1
 fi
-# 用不随品牌/标题变化的页面结构识别工作台，避免改名后误判成「未启动」。
-page=$(curl -fsS --max-time 2 "$address" 2>/dev/null || true)
-if [[ "$page" == *'id="engine-global"'* ]]; then
-  expected=$(sed -n 's/.*<title>\([^<]*\)<\/title>.*/\1/p' "$PWD/index.html" | head -1)
-  if [[ -z "$expected" || "$page" == *"<title>$expected</title>"* ]]; then
+# 同一个端口保留浏览器里的本机项目。只在本目录的旧服务空闲时更新。
+if response=$(curl -fsi --max-time 2 "$address" 2>/dev/null); then
+  if [[ "$response" != *'id="engine-global"'* ]]; then
+    print "端口 $port 正由其他服务使用，请在 config.env 里指定 VIBE_PORT。"
+    exit 1
+  fi
+  expected=$(node --input-type=module -e 'import {workbenchBuildId} from "./lib/workbench-build.mjs"; console.log(await workbenchBuildId())')
+  running=$(print -r -- "$response" | awk 'tolower($1)=="x-lucas-build:" {gsub(/\r/, "", $2); print $2; exit}')
+  if [[ "$running" == "$expected" ]]; then
     open "$address"
     exit 0
   fi
-  # 端口上还挂着改代码 / 改名前的旧实例：关掉它再启动，才能看到最新界面。
   old_pid=$(lsof -ti tcp:"$port" -sTCP:LISTEN 2>/dev/null | head -1 || true)
+  old_cwd=''
   if [[ -n "$old_pid" ]]; then
-    print "检测到旧版工作台仍在运行，正在重启以加载最新版本…"
-    kill "$old_pid" 2>/dev/null || true
-    for attempt in {1..20}; do
-      curl -fsS --max-time 1 "$address" >/dev/null 2>&1 || break
-      sleep 0.25
-    done
+    old_cwd=$(lsof -a -p "$old_pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
   fi
-  if curl -fsS --max-time 1 "$address" >/dev/null 2>&1; then
+  if [[ "$old_cwd" != "$(pwd -P)" ]]; then
+    print "这个端口的工作台来自其他目录，请从对应目录启动。"
     open "$address"
     exit 0
+  fi
+  token=$(print -r -- "$response" | sed -n "s/^const token = '\([^']*\)';/\1/p" | head -1)
+  active=$(curl -fsS --max-time 2 -H "X-Workbench-Session: $token" "$address/jobs/active" 2>/dev/null || true)
+  android=$(curl -fsS --max-time 2 -H "X-Workbench-Session: $token" "$address/android/api/environment" 2>/dev/null || true)
+  if ! print -r -- "$active" | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{try{process.exit(JSON.parse(s).job===null?0:1)}catch{process.exit(1)}})' ||
+     ! print -r -- "$android" | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{try{const d=JSON.parse(s);process.exit(d.busy===null&&!d.activePlans?0:1)}catch{process.exit(1)}})'; then
+    print "当前工作台可能仍有任务。等任务结束后再次启动即可加载新版。"
+    open "$address"
+    exit 0
+  fi
+  print "正在加载新版工作台…"
+  kill "$old_pid"
+  for attempt in {1..20}; do
+    curl -fsS --max-time 1 "$address" >/dev/null 2>&1 || break
+    sleep 0.25
+  done
+  if curl -fsS --max-time 1 "$address" >/dev/null 2>&1; then
+    print "旧工作台仍在退出，请稍后重试。"
+    exit 1
   fi
 fi
 node "${node_flags[@]}" server.mjs &

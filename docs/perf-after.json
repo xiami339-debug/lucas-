@@ -1,0 +1,81 @@
+{
+  "at": "2026-12-18T16:04:21.984Z",
+  "base": "http://127.0.0.1:8292",
+  "projectId": "00000000-0000-4000-8000-0000000000aa",
+  "meta": {
+    "pages": 36,
+    "nodes": 2340,
+    "docBytes": 492290
+  },
+  "heapMB": {
+    "loaded": 5.7,
+    "afterEdits": 8,
+    "afterSwitch": 8.3
+  },
+  "input": {
+    "syncMsMedian": 5.7,
+    "syncMs": [
+      4.8,
+      5.7,
+      11.2,
+      4.1,
+      5.2,
+      12.7
+    ],
+    "frameMsMedian": 13.5,
+    "frameMs": [
+      11.7,
+      11.9,
+      20.2,
+      13.5,
+      10.9,
+      20.9
+    ],
+    "requestsAfter6Edits": [
+      {
+        "method": "PATCH",
+        "bytes": 109,
+        "ms": 241.9
+      },
+      {
+        "method": "PATCH",
+        "bytes": 110,
+        "ms": 190.4
+      },
+      {
+        "method": "PATCH",
+        "bytes": 111,
+        "ms": 134
+      },
+      {
+        "method": "PATCH",
+        "bytes": 113,
+        "ms": 185
+      },
+      {
+        "method": "PATCH",
+        "bytes": 114,
+        "ms": 128.7
+      },
+      {
+        "method": "PATCH",
+        "bytes": 115,
+        "ms": 189.3
+      }
+    ],
+    "undoCount": 6,
+    "undoBytes": 738
+  },
+  "pageSwitch": {
+    "targetPage": "b1-home",
+    "switchMs": 19.7,
+    "requests": [
+      {
+        "method": "POST",
+        "bytes": 20,
+        "ms": 6.9
+      }
+    ]
+  },
+  "errors": []
+}

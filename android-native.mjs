@@ -1,6 +1,8 @@
 import { createDocumentAssets } from './lib/document-assets.mjs';
-import { validatePrd, validatePrdItems, prdAcceptance, prdReviewResults } from './lib/prd.mjs';
-import { readFile, writeFile, mkdir, rename, cp, stat, access, rm, readdir } from 'node:fs/promises';
+import { validatePrd, validatePrdItems, prdAcceptance, prdReviewResults, isPassedReviewStatus } from './lib/prd.mjs';
+import { normalizePlanTasks, createPlanRun, applyTaskPatch, nextRunnableIndex, planSummary, planInputKey, explainWaitingTasks } from './lib/plan-executor.mjs';
+import { applyDocumentOps } from './lib/doc-patch.mjs';
+import { readFile, writeFile, mkdir, rename, link, cp, stat, access, rm, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID, timingSafeEqual, createHash } from 'node:crypto';
@@ -192,6 +194,21 @@ export function validateDocument(input) {
  return doc;
 }
 
+export function figmaActionConflicts(previous, layers) {
+ const compatible=new Map(layers.map(layer=>[layer.id,layer.type]));
+ const conflicts=[];
+ function visit(node){
+  if(node.action){
+   const prefix=previous.id+'-';
+   const sourceId=node.id.startsWith(prefix)?node.id.slice(prefix.length):node.id;
+   if((compatible.get(node.id)||compatible.get(sourceId))!==node.type)conflicts.push(node.name||node.id);
+  }
+  for(const child of node.children||[])visit(child);
+ }
+ if(previous)visit(previous.root);
+ return conflicts;
+}
+
 export function mergeNativePage(current, target, generated, cuts = new Map()) {
  const previous=current.pages.find(page=>page.id===target.id);
  if(!previous&&current.pages.length>=60)throw new Error('同一个安卓工程最多支持 60 个页面。');
@@ -201,7 +218,14 @@ export function mergeNativePage(current, target, generated, cuts = new Map()) {
  const page=structuredClone(generated);
  const existingNodes=new Map();
  function collect(node){existingNodes.set(node.id,node);node.children.forEach(collect);}
- if(previous&&!target.replaceDesign)collect(previous.root);
+ if(previous&&(!target.replaceDesign||target.preserveActions))collect(previous.root);
+ if(previous&&target.preserveActions){
+  const layers=[];
+  function walk(node){layers.push(node);node.children.forEach(walk);}
+  walk(page.root);
+  const conflicts=figmaActionConflicts(previous,layers);
+  if(conflicts.length)throw new Error('新版会移除已绑定动作，请先确认并解除这些绑定：'+conflicts.join('、'));
+ }
  const prefix=target.id+'-';
  function scope(node){
   if(!ID.test(node?.id))throw new Error('还原结果包含无效的图层编号。');
@@ -222,7 +246,9 @@ export function mergeNativePage(current, target, generated, cuts = new Map()) {
     node.cut=reference;
    }
   }
-  if(before?.action?.type==='navigate'&&before.type===node.type&&!node.action)node.action=before.action;
+  if(before?.action&&before.type===node.type&&(target.preserveActions||before.action.type==='navigate')&&!node.action){
+   node.action=structuredClone(before.action);
+  }
   if(Array.isArray(node.children))node.children.forEach(scope);
  }
  scope(page.root);
@@ -323,6 +349,7 @@ export function createNativeWorkbench({base,port,session,ai}) {
  const gradle=join(homedir(),'Library/Android/gradle/gradle-8.11.1/bin/gradle');
  const env={...process.env,JAVA_HOME:java,ANDROID_HOME:sdk,ANDROID_SDK_ROOT:sdk,PATH:java+'/bin:'+process.env.PATH};
  const projects=new Map(), children=new Set(); let closing=false, operation=null, currentProject=null, frame=null, frameAt=0, framePromise=null, emulatorTask=null;
+ const planControls=new Map();
  const serial='emulator-5580', avd='Vibe_Designer_API35';
  const json=(res,status,data)=>{if(res.assetReferences)data=assets.view(data);res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
  async function body(req){let chunks=[],size=0;for await(const chunk of req){size+=chunk.length;if(size>512*1024*1024)throw new Error('请求过大');chunks.push(chunk);}return assets.hydrate(JSON.parse(Buffer.concat(chunks).toString()||'{}'));}
@@ -330,8 +357,40 @@ export function createNativeWorkbench({base,port,session,ai}) {
  // 多画板预览运行时状态（不落盘）：只服务「当前画板」的实时画面，串行队列避免截图重叠。
  // 全览里的其他画板缩略图由工作台用页面数据本地轻量绘制，不再切模拟器逐页补图。
  const newPreview=()=>({live:null,lastReport:null,chain:Promise.resolve()});
- async function load(id){if(projects.has(id))return projects.get(id);const data=JSON.parse(await readFile(join(dir(id),'project.json'),'utf8'));data.document=validateDocument(assets.hydrate(data.document));
- data.history=(data.history||[]).map(item=>({...item,document:assets.hydrate(item.document)}));data.runtime=null;data.bounds=null;data.preview=newPreview();projects.set(id,data);return data;}
+ async function load(id){
+  if(projects.has(id))return projects.get(id);
+  let raw;
+  try{raw=await readFile(join(dir(id),'project.json'),'utf8');}
+  catch(error){
+   if(error.code==='ENOENT')throw Object.assign(new Error('还没有创建这个安卓项目。'),{code:'PROJECT_NOT_FOUND'});
+   throw error;
+  }
+  if(projects.has(id))return projects.get(id);
+  const data=JSON.parse(raw);
+  data.document=validateDocument(assets.hydrate(data.document));
+  data.history=(data.history||[]).map(item=>({...item,document:assets.hydrate(item.document)}));
+  data.runtime=null;data.bounds=null;data.preview=newPreview();
+  if(data.planRun?.status==='running'){
+   const run=data.planRun;
+   run.status='stopped';run.activeTaskId=null;run.stopRequested=false;run.pauseRequested=false;
+   run.updatedAt=Date.now();run.finishedAt=run.updatedAt;
+   for(const task of run.tasks||[])if(task.status==='running'){
+    task.status='pending';task.message='上次运行中断，可从已保存的检查点继续。';
+   }
+  }
+  projects.set(id,data);
+  return data;
+ }
+ async function createProjectFile(p){
+  await mkdir(dir(p.id),{recursive:true});
+  const file=join(dir(p.id),'project.json'),tmp=file+'.'+randomUUID()+'.tmp';
+  try{
+   const {bounds,runtime,preview,...stored}=p;
+   await writeFile(tmp,JSON.stringify(await assets.pack(stored)),{flag:'wx'});
+   await link(tmp,file);
+   projects.set(p.id,p);
+  }finally{await rm(tmp,{force:true}).catch(()=>{});}
+ }
  const HISTORY_MAX=30,HISTORY_BYTES=64*1024*1024,SNAPSHOT_SKIP_BYTES=24*1024*1024;
  function approximateDocumentBytes(doc){
   let total=0;
@@ -366,9 +425,9 @@ export function createNativeWorkbench({base,port,session,ai}) {
   projectWrites.set(p,write);
   return write;
  }
- // 文档清洗：导入、预览、导出前统一执行；有变化时写入历史备份并提升 revision，保证预览与导出使用同一份清洗后的文档。
+ // 手动整理保留页面和需求关联。预览、导出和生成不自动整理工程。
  async function ensureClean(p,label){
-  const result=cleanDocument(p.document);
+  const result=cleanDocument(p.document,{preservePages:true});
   if(!result.changed)return result;
   const before={document:p.document,revision:p.revision,history:p.history,cleanReport:p.cleanReport};
   try{
@@ -381,7 +440,7 @@ export function createNativeWorkbench({base,port,session,ai}) {
   }catch(error){Object.assign(p,before);throw error;}
   return result;
  }
- const publicProject=p=>({id:p.id,document:p.document,revision:p.revision,history:(p.history||[]).map(h=>({id:h.id,label:h.label,time:h.time})),runtime:p.runtime,bounds:p.bounds,artifact:p.artifact,acceptanceSkipped:p.acceptanceSkip||null,cleaned:p.cleanReport||null,currentProject});
+ const publicProject=p=>({id:p.id,document:p.document,revision:p.revision,history:(p.history||[]).map(h=>({id:h.id,label:h.label,time:h.time})),runtime:p.runtime,bounds:p.bounds,artifact:p.artifact,acceptanceSkipped:p.acceptanceSkip||null,cleaned:p.cleanReport||null,currentProject,planRun:p.planRun||null,planSummary:p.planRun?planSummary(p.planRun):null});
  function command(exe,args,{cwd,timeout=180000,onOutput}={}){return new Promise((resolve,reject)=>{
   if(closing){reject(new Error('工作台正在关闭'));return;}
   const child=spawn(exe,args,{cwd,env,stdio:['ignore','pipe','pipe']});children.add(child);let buffers=[],length=0,tail='';
@@ -508,17 +567,19 @@ export function createNativeWorkbench({base,port,session,ai}) {
  }
  async function build(p,preview,meta){
   if(operation)throw new Error('另一个项目正在编译或启动，请稍后。');
-  await ensureClean(p,preview?'预览前自动清理文档':'导出前自动清理文档');
-  if(operation)throw new Error('另一个项目正在编译或启动，请稍后。');
   if(!preview&&meta?.prdKey!==prdAcceptance(p.document)?.key)throw new Error('交付内容已变更，请重新查看 PRD 验收后再导出。');
   operation=p.id; const revision=p.revision,snapshot=structuredClone(p.document);
   p.runtime={status:'building',message:'正在编译原生安卓项目…',log:'',startedAt:Date.now()};
   (async()=>{try{
    const {project,pkg}=await scaffold(p,preview,snapshot);
    await command(gradle,['--console=plain','assembleDebug'],{cwd:project,timeout:600000,onOutput:line=>{p.runtime.log=(p.runtime.log+line).slice(-12000);const task=line.match(/> Task ([^\n]+)/);if(task)p.runtime.message='正在编译 '+task[1];}});
-   const apk=join(dir(p.id),preview?'preview.apk':'app.apk');await cp(join(project,'app/build/outputs/apk/debug/app-debug.apk'),apk);
+   const apk=join(dir(p.id),preview?'preview.apk':'app.apk'),tmp=apk+'.tmp';
+   try{
+    await cp(join(project,'app/build/outputs/apk/debug/app-debug.apk'),tmp);
+    await rename(tmp,apk);
+   }finally{await rm(tmp,{force:true}).catch(()=>{});}
    if(preview){p.preview.live=null;p.preview.lastReport=null;p.runtime.message='正在启动安卓模拟器…';await boot(p);p.runtime.message='正在安装预览应用…';await adb(['install','-r',apk],{timeout:90000});await adb(['shell','am','start','-n',pkg+'/com.vibe.nativeapp.MainActivity']);currentProject=p.id;frame=null;p.bounds=null;p.runtime.status='ready';p.runtime.message='原生安卓预览已连接，等待参数同步。';}
-   else {p.artifact={revision,time:Date.now(),name:snapshot.name+(meta?.deliveryMode==='verified'?'-已验收':'-试装')+'.apk',deliveryMode:meta?.deliveryMode||'trial',bytes:(await stat(apk)).size};if(meta?.skippedAcceptance){const skip=meta.skippedAcceptance;p.acceptanceSkip={at:Date.now(),revision:skip.revision||revision,failed:skip.failed||[]};}p.runtime.status='exported';p.runtime.message='APK 已生成，包含第 '+revision+' 次修改；可离线运行。';await persist(p);}
+   else {p.artifact={revision,time:Date.now(),name:snapshot.name+(meta?.deliveryMode==='verified'?'-已验收':'-试装')+'-r'+revision+'-Debug.apk',deliveryMode:meta?.deliveryMode||'trial',bytes:(await stat(apk)).size};if(meta?.skippedAcceptance){const skip=meta.skippedAcceptance;p.acceptanceSkip={at:Date.now(),revision:skip.revision||revision,failed:skip.failed||[]};}p.runtime.status='exported';p.runtime.message='APK 已生成，包含第 '+revision+' 次修改；可离线运行。';await persist(p);}
   }catch(error){p.runtime.status='failed';p.runtime.message=error.message;p.runtime.log=(p.runtime.log+'\n'+error.message).slice(-12000);}finally{operation=null;}})();
  }
  async function screenshot(){
@@ -977,6 +1038,94 @@ async function runInteractionReplay(p) {
   : `交互回放未通过：${failedSteps.length} 个控件未生效（${failedSteps.slice(0,3).map(s=>s.label+'：'+s.error).join('；')}）`;
  return {passed,total:plan.total,passedCount,skippedCount,pageCount:plan.pages.length,startPageId:plan.startPageId,steps,summary};
 }
+ function requireCurrentPlan(p){
+  if(p.planRun?.inputKey!==planInputKey(p.document)){
+   throw Object.assign(new Error('PRD 或页面定稿已变化，或开发计划来自旧版。请重新生成开发计划。'),{status:409});
+  }
+ }
+ // 逐项执行开发计划：暂停在当前项完成后生效，停止会中止当前项并保留已完成检查点，失败停在失败项等待重试。
+ async function runPlan(p){
+  if(planControls.has(p.id))return;
+  const run=p.planRun;
+  if(!run)return;
+  const control={controller:new AbortController()};
+  planControls.set(p.id,control);
+  const pushLog=(entry)=>{run.log=[...(run.log||[]),{at:Date.now(),...entry}].slice(-100);};
+  try{
+   while(run.status==='running'){
+    if(run.stopRequested){run.status='stopped';break;}
+    if(run.pauseRequested){run.status='paused';run.pauseRequested=false;break;}
+    const index=nextRunnableIndex(run);
+    if(index<0){
+     explainWaitingTasks(run);
+     run.status=run.tasks.some(task=>task.waitReason&&task.status==='pending')?'paused':'completed';
+     break;
+    }
+    run.cursor=index;
+    const task=run.tasks[index];
+    run.activeTaskId=task.id;
+    task.status='running';task.attempts=(task.attempts||0)+1;task.message='正在执行…';run.updatedAt=Date.now();
+    await persist(p);
+    const before={document:p.document,revision:p.revision,history:p.history};
+    try{
+     requireCurrentPlan(p);
+     if(!ai?.runPlanTask)throw Object.assign(new Error('当前没有配置可执行开发计划的 AI 引擎'),{blocked:true});
+     const prdItem=(p.document.prdItems||[]).find(item=>item.id===task.prdId)||null;
+     if(!prdItem)throw Object.assign(new Error('当前 PRD 已缺少此需求，请重新生成计划。'),{blocked:true});
+     const patch=await ai.runPlanTask({projectId:p.id,revision:before.revision,task,prdItem,document:before.document,signal:control.controller.signal});
+     if(run.stopRequested||control.controller.signal.aborted)throw Object.assign(new Error('已停止'),{stopped:true});
+     requireCurrentPlan(p);
+     if(p.revision!==before.revision)throw new Error('执行期间工程已修改，本次结果未应用。');
+     const result=applyTaskPatch(p.document,task,patch,{validate:validateDocument});
+     pushHistory(p,'开发计划：'+task.title+' 前自动备份',p.document);
+     p.document=result.document;p.revision++;p.preview.lastReport=null;
+     task.status='done';task.message='已实现并保存（第 '+p.revision+' 次修改）';
+     task.result={summary:result.summary||'',applied:result.applied,revision:p.revision,at:Date.now()};
+     task.checkpoint={revision:p.revision,at:Date.now(),taskId:task.id};
+     run.lastCheckpointAt=Date.now();run.cursor=index+1;
+     try{await persist(p);}
+     catch(error){
+      if(p.document===result.document)Object.assign(p,before);
+      task.checkpoint=null;
+      throw new Error('写入开发检查点失败，本项未提交：'+error.message);
+     }
+     pushLog({taskId:task.id,status:'done',summary:result.summary||task.title});
+    }catch(error){
+     if(error?.stopped||control.controller.signal.aborted||run.stopRequested){
+      task.status='pending';task.message='已停止；本项作用已撤销，保留在检查点之前。';
+      run.stopRequested=true;run.status='stopped';
+     }else if(error?.blocked){
+      task.status='blocked';task.message='阻塞：'+error.message;
+      task.result={blocked:true,reason:error.message,at:Date.now()};
+      run.cursor=index+1;pushLog({taskId:task.id,status:'blocked',reason:error.message});
+     }else{
+      task.status='failed';task.message=error?.message||'执行失败';
+      task.result={failed:true,reason:task.message,at:Date.now()};
+      run.status='failed';pushLog({taskId:task.id,status:'failed',reason:task.message});
+     }
+    }
+    run.activeTaskId=null;run.updatedAt=Date.now();
+    if(task.status!=='done')await persist(p);
+    if(run.stopRequested){run.status='stopped';run.stopRequested=false;break;}
+    if(run.pauseRequested&&run.status==='running'){run.status='paused';run.pauseRequested=false;break;}
+   }
+  }catch(error){
+   const task=run.tasks.find(item=>item.id===run.activeTaskId);
+   if(task?.status==='running'){task.status='failed';task.message=error.message;}
+   run.status='failed';run.error=error.message;
+  }finally{
+   run.activeTaskId=null;run.pauseRequested=false;run.stopRequested=false;run.updatedAt=Date.now();
+   if(run.status==='running')run.status='stopped';
+   if(run.status==='completed'||run.status==='stopped'||run.status==='failed')run.finishedAt=run.finishedAt||Date.now();
+   planControls.delete(p.id);
+   await persist(p).catch(error=>{run.error=error.message;run.status='failed';});
+  }
+ }
+ function planView(p){
+  const run=p.planRun;
+  return {plan:run||null,summary:run?planSummary(run):null,running:planControls.has(p.id)};
+ }
+
 async function handle(req,res,url){
   if(url.pathname==='/android'&&req.method==='GET'){
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"frame-ancestors 'self'; base-uri 'none'; object-src 'none'"});res.end((await readFile(join(base,'android-studio.html'),'utf8')).replace('%%SESSION%%',session));return true;
@@ -998,7 +1147,7 @@ async function handle(req,res,url){
   try{
    if(url.pathname==='/android/api/environment'){
     const exists=async p=>access(p).then(()=>true,()=>false);
-    json(res,200,{java:await exists(java+'/bin/java'),gradle:await exists(gradle),sdk:await exists(sdk+'/platforms/android-35/android.jar'),emulator:await exists(sdk+'/emulator/emulator'),image:await exists(sdk+'/system-images/android-35/google_apis/arm64-v8a/system.img'),currentProject,busy:operation});return true;
+    json(res,200,{java:await exists(java+'/bin/java'),gradle:await exists(gradle),sdk:await exists(sdk+'/platforms/android-35/android.jar'),emulator:await exists(sdk+'/emulator/emulator'),image:await exists(sdk+'/system-images/android-35/google_apis/arm64-v8a/system.img'),currentProject,busy:operation,activePlans:planControls.size});return true;
    }
    const handoffMatch=url.pathname.match(/^\/android\/api\/handoff\/([a-f0-9-]{36})$/);
    if(handoffMatch){
@@ -1020,11 +1169,52 @@ async function handle(req,res,url){
     }
     json(res,405,{error:'不支持这个请求。'});return true;
    }
-   const match=url.pathname.match(/^\/android\/api\/projects\/([a-f0-9-]{36})(?:\/(frame|build|export|selection|prd-acceptance|input|checkpoint|restore|source|code|clean|interactions|features\/analyze|features\/apply|features\/audit|features\/accept|features\/accept-apk|features\/replay))?$/);
+   const match=url.pathname.match(/^\/android\/api\/projects\/([a-f0-9-]{36})(?:\/(backup|frame|build|export|selection|prd-acceptance|input|checkpoint|restore|source|code|clean|interactions|document|plan|plan\/(?:start|pause|resume|stop|retry)|features\/analyze|features\/apply|features\/audit|features\/accept|features\/accept-apk|features\/replay))?$/);
    if(!match){json(res,404,{error:'接口不存在：'+req.method+' '+url.pathname});return true;}
-   const [,id,action]=match;let p;try{p=await load(id);}catch(error){if(req.method==='POST'&&!action){const data=await body(req);p={id,document:starterDocument(data.name,data.brief),revision:1,bridgeToken:randomUUID(),history:[],bounds:null,runtime:null,preview:newPreview()};projects.set(id,p);await persist(p);json(res,201,publicProject(p));return true;}throw error;}
-   if(!action&&req.method==='GET'){const result=publicProject(p);if(Number(url.searchParams.get('revision'))===p.revision)delete result.document;json(res,200,result);}
+   const [,id,action]=match;
+   let p;
+   try{p=await load(id);}
+   catch(error){
+    if(error.code!=='PROJECT_NOT_FOUND')throw Object.assign(new Error('无法读取当前安卓工程，已保留原文件，请先检查工程备份。'+error.message),{status:422});
+    if(req.method!=='POST'||(action&&action!=='backup'))throw error;
+    const data=await body(req);
+    const restoring=action==='backup';
+    if(restoring&&data?.format!=='lucas-android-backup-v1')throw new Error('安卓工程备份格式无效。');
+    const document=restoring?validateDocument(data.document):starterDocument(data.name,data.brief);
+    const history=restoring&&Array.isArray(data.history)?data.history.slice(0,HISTORY_MAX).map(item=>({
+     id:randomUUID(),label:String(item.label||'以前的版本').slice(0,80),time:Number(item.time)||Date.now(),document:validateDocument(item.document),
+    })):[];
+    p={id,document,revision:restoring?Math.max(1,Math.trunc(Number(data.revision)||1)):1,bridgeToken:randomUUID(),history,bounds:null,runtime:null,preview:newPreview()};
+    if(restoring&&data.prdReview&&Array.isArray(data.prdReview.results)){
+     p.prdReview={key:String(data.prdReview.key||''),results:data.prdReview.results.slice(0,120)};
+    }
+    if(restoring&&data.planRun?.inputKey===planInputKey(document)&&Array.isArray(data.planRun.tasks)){
+     const restored=normalizePlanTasks(data.planRun.tasks,document.prdItems||[],document.pages);
+     p.planRun={...createPlanRun(id,restored),inputKey:planInputKey(document)};
+     for(const task of restored){
+      const saved=data.planRun.tasks.find(entry=>entry.prdId===task.prdId);
+      if(saved?.status==='done')Object.assign(task,{status:'done',message:'已从备份恢复完成记录'});
+     }
+     explainWaitingTasks(p.planRun);
+    }
+    try{await createProjectFile(p);}
+    catch(e){
+     if(e.code!=='EEXIST')throw e;
+     json(res,409,{error:'同一工程已存在，请重新读取。'});return true;
+    }
+    json(res,201,publicProject(p));return true;
+   }
+   if(action==='backup'&&req.method==='GET'){
+    if(p.planRun?.status==='running'||operation===id){
+     json(res,409,{error:'工程正在开发或编译，结束后再备份。'});return true;
+    }
+    json(res,200,{format:'lucas-android-backup-v1',revision:p.revision,document:p.document,history:p.history,
+      ...(p.prdReview?{prdReview:p.prdReview}:{}),...(p.planRun?{planRun:p.planRun}:{})});
+   }else if(action==='backup'&&req.method==='POST'){
+    json(res,409,{error:'不能将备份覆盖到已有安卓工程。'});return true;
+   }else if(!action&&req.method==='GET'){const result=publicProject(p);if(Number(url.searchParams.get('revision'))===p.revision)delete result.document;json(res,200,result);}
    else if(!action&&req.method==='PUT'){
+    if(p.planRun?.status==='running'){json(res,409,{error:'开发计划正在逐项执行，请暂停或停止后再整体修改项目。'});return true;}
     const data=await body(req);if(data.revision!==p.revision){json(res,409,{error:'项目已被另一窗口修改，请刷新后继续。'});return true;}
     const doc=validateDocument(data.document);const old={document:p.document,revision:p.revision};
     const oldActive=p.document.activePage;
@@ -1048,26 +1238,43 @@ async function handle(req,res,url){
     const report=prdAcceptance(p.document,p.prdReview);
     if(!report||report.key!==data?.key){json(res,409,{error:'交付内容已变更，请重新打开 PRD 验收。'});return true;}
     const previous=p.prdReview;
-    const review={key:report.key,results:prdReviewResults(report,data.results)};
+    const results=prdReviewResults(report,data.results,{allowAuto:true}).map(result=>{
+     if(result.status==='auto-passed'){
+      // 自动通过只能保留原有自动验收记录，人工保存不能把未验证条目改成自动通过。
+      const previous=report.items.find(item=>item.id===result.id)?.record;
+      if(!previous||previous.status!=='auto-passed'||previous.mode!=='auto')throw new Error('自动通过只能由自动验收写入。');
+      result.mode='auto';
+     }
+     return {...result,revision:p.revision,appVersion:'rev-'+p.revision};
+    });
+    const review={key:report.key,results};
     p.prdReview=review;
     try{await persist(p);}catch(error){if(p.prdReview===review)p.prdReview=previous;throw error;}
     json(res,200,{report:prdAcceptance(p.document,p.prdReview)});
    }
    else if(action==='export'&&req.method==='POST'){
+    if(p.planRun?.status==='running'){json(res,409,{error:'开发计划正在逐项执行，请暂停或停止后再导出 APK。'});return true;}
     const data=await body(req).catch(()=>({}));
-    await ensureClean(p,'导出前自动清理文档');
     const report=prdAcceptance(p.document,p.prdReview);
     if(report&&data?.prdKey!==report.key){json(res,409,{error:'请查看当前交付版本的 PRD 验收结果，再导出 APK。'});return true;}
     const decision=exportGateDecision(p.document,{skipAcceptance:data?.skipAcceptance===true,revision:p.revision});
     if(decision.blocked){json(res,409,{error:decision.error,audit:decision.audit,canSkip:true});return true;}
     const review=prdAcceptance(p.document,p.prdReview);
-    const verified=Boolean(review?.items.length)&&review.items.every(item=>item.status==='passed')&&!decision.skipped;
+    const verified=Boolean(review?.items.length)&&review.items.every(item=>isPassedReviewStatus(item.status))&&!decision.skipped;
     if(data.deliveryMode==='verified'&&!verified){json(res,409,{error:'仍有未通过的 PRD 条目，请完成验收或选择试装 APK。'});return true;}
     const meta={deliveryMode:verified?'verified':'trial',prdKey:report?.key,skippedAcceptance:decision.skipped?{revision:p.revision,failed:decision.failed.map(c=>c.label+(c.detail?'（'+c.detail+'）':''))}:null};
     await build(p,false,meta);json(res,202,{...publicProject(p),skippedAcceptance:decision.skipped});
    }
    else if(action==='export'&&req.method==='GET'){
-    if(!p.artifact)throw new Error('请先生成 APK');res.writeHead(200,{'Content-Type':'application/vnd.android.package-archive','Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(p.artifact.name),'Cache-Control':'no-store'});res.end(await readFile(join(dir(id),'app.apk')));
+    if(!p.artifact||p.artifact.revision!==p.revision||operation===id){
+     json(res,409,{error:'当前工程版本的 APK 尚未就绪，请完成编译或重新生成。'});return true;
+    }
+    const artifact=p.artifact;
+    const apk=await readFile(join(dir(id),'app.apk'));
+    if(operation===id||p.revision!==artifact.revision||p.artifact!==artifact){
+     json(res,409,{error:'APK 版本已变化，请重新下载。'});return true;
+    }
+    res.writeHead(200,{'Content-Type':'application/vnd.android.package-archive','Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(artifact.name),'Cache-Control':'no-store'});res.end(apk);
    }else if(action==='frame'&&req.method==='GET'){
     if(currentProject!==id){json(res,409,{error:'请先启动这个项目的安卓预览'});return true;}
     const wantPage=url.searchParams.get('page')||'';
@@ -1180,9 +1387,76 @@ async function handle(req,res,url){
     const payload={...publicProject(p),replay:result,audit:auditFeatureCompleteness(p.document,{revision:p.revision})};
     if(url.searchParams.get('lean')==='1')delete payload.document;
     json(res,200,payload);
+   }else if(action==='document'&&req.method==='PATCH'){
+    if(p.planRun?.status==='running'){json(res,409,{error:'开发计划正在逐项执行，请暂停或停止后再手动修改。'});return true;}
+    const data=await body(req);
+    if(data.baseRevision!==p.revision){json(res,409,{error:'项目已被另一窗口修改，请刷新后继续。'});return true;}
+    const result=applyDocumentOps(p.document,data.ops);
+    const doc=validateDocument(result.document);
+    const old={document:p.document,revision:p.revision};
+    p.document=doc;p.revision++;p.preview.lastReport=null;
+    try{await persist(p);}catch(error){Object.assign(p,old);throw error;}
+    json(res,200,{...publicProject(p),applied:result.applied.length});
+   }else if(action==='plan'&&req.method==='GET'){
+    json(res,200,planView(p));
+   }else if(action==='plan'&&(req.method==='POST'||req.method==='PUT')){
+    if(p.planRun?.status==='running'){json(res,409,{error:'开发计划正在执行，请先停止或等待完成。'});return true;}
+    const data=await body(req);
+    const items=p.document.prdItems||[];
+    if(!items.length)throw new Error('请先确认 PRD，并关联页面后再生成开发计划。');
+    if(data.baseRevision!==undefined&&data.baseRevision!==p.revision){json(res,409,{error:'计划生成后工程已更新，请基于当前版本重新生成。'});return true;}
+    const tasks=normalizePlanTasks(data?.tasks,items,p.document.pages);
+    const previous=p.planRun;
+    p.planRun={...createPlanRun(p.id,tasks),inputKey:planInputKey(p.document)};
+    explainWaitingTasks(p.planRun);
+    try{await persist(p);}catch(error){p.planRun=previous;throw error;}
+    json(res,200,planView(p));
+   }else if(action==='plan/start'&&req.method==='POST'){
+    if(!p.planRun)throw new Error('请先生成开发计划，再开始逐项执行。');
+    if(p.planRun.status==='running'){json(res,409,{error:'开发计划正在执行。'});return true;}
+    if(p.planRun.status==='failed'){json(res,409,{error:'有失败项，请先重试失败项或重新生成计划。'});return true;}
+    requireCurrentPlan(p);
+    if(nextRunnableIndex(p.planRun)<0){throw new Error('没有待执行的任务；如需重跑请重试具体条目。');}
+    p.planRun.pauseRequested=false;p.planRun.stopRequested=false;p.planRun.finishedAt=null;
+    p.planRun.startedAt=p.planRun.startedAt||Date.now();p.planRun.status='running';p.planRun.updatedAt=Date.now();
+    await persist(p);
+    void runPlan(p);
+    json(res,202,planView(p));
+   }else if(action==='plan/pause'&&req.method==='POST'){
+    if(!p.planRun||p.planRun.status!=='running'){json(res,409,{error:'开发计划当前没有在执行。'});return true;}
+    p.planRun.pauseRequested=true;p.planRun.updatedAt=Date.now();await persist(p);
+    json(res,200,planView(p));
+   }else if(action==='plan/resume'&&req.method==='POST'){
+    if(!p.planRun||p.planRun.status!=='paused'){json(res,409,{error:'开发计划当前没有暂停。'});return true;}
+    requireCurrentPlan(p);
+    if(nextRunnableIndex(p.planRun)<0){json(res,409,{error:'还有前置任务未通过，请先处理阻塞项。'});return true;}
+    p.planRun.pauseRequested=false;p.planRun.stopRequested=false;p.planRun.status='running';p.planRun.updatedAt=Date.now();
+    await persist(p);
+    void runPlan(p);
+    json(res,202,planView(p));
+   }else if(action==='plan/stop'&&req.method==='POST'){
+    if(!p.planRun||p.planRun.status!=='running'){json(res,409,{error:'开发计划当前没有在执行。'});return true;}
+    p.planRun.stopRequested=true;p.planRun.updatedAt=Date.now();
+    planControls.get(p.id)?.controller.abort();
+    json(res,200,planView(p));
+   }else if(action==='plan/retry'&&req.method==='POST'){
+    if(!p.planRun)throw new Error('还没有开发计划。');
+    if(p.planRun.status==='running'){json(res,409,{error:'开发计划正在执行，请先暂停或等待当前项完成。'});return true;}
+    requireCurrentPlan(p);
+    const data=await body(req);
+    const index=p.planRun.tasks.findIndex(task=>task.id===data?.taskId);
+    if(index<0)throw new Error('任务不存在。');
+    const task=p.planRun.tasks[index];
+    task.status='pending';task.message='等待重试…';task.result=null;task.blocker='';
+    p.planRun.cursor=index;p.planRun.pauseRequested=false;p.planRun.stopRequested=false;p.planRun.finishedAt=null;
+    p.planRun.startedAt=p.planRun.startedAt||Date.now();p.planRun.status='running';p.planRun.updatedAt=Date.now();
+    await persist(p);
+    void runPlan(p);
+    json(res,202,planView(p));
    }else if(action==='checkpoint'&&req.method==='POST'){
     const data=await body(req);pushHistory(p,String(data.label||'视觉调整').slice(0,80),p.document);await persist(p);json(res,200,publicProject(p));
    }else if(action==='restore'&&req.method==='POST'){
+    if(p.planRun?.status==='running'){json(res,409,{error:'开发计划正在逐项执行，请暂停或停止后再恢复版本。'});return true;}
     if(operation)throw new Error('请等编译结束后再恢复版本');const data=await body(req),version=p.history.find(h=>h.id===data.versionId);if(!version)throw new Error('版本不存在');
     pushHistory(p,'恢复前自动备份',p.document);p.document=validateDocument(version.document);p.revision++;p.preview.lastReport=null;await persist(p);json(res,200,publicProject(p));
    }else if(action==='clean'&&req.method==='POST'){
@@ -1223,27 +1497,24 @@ async function handle(req,res,url){
    }else if(action==='source'&&req.method==='GET'){
     if(operation)throw new Error('请等编译结束后再导出工程');operation=p.id;
     try {
-     await ensureClean(p,'导出工程前自动清理文档');
      await scaffold(p,false,p.document);
      const folder=join(dir(id),'project');await command(gradle,['--console=plain','wrapper','--gradle-distribution-url','https://repo.huaweicloud.com/gradle/gradle-8.11.1-bin.zip','--gradle-distribution-sha256-sum','f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6'],{cwd:folder,timeout:180000});
      const zip=await command('/usr/bin/zip',['-qr','-','.','-x','*/build/*','.gradle/*','local.properties'],{cwd:folder});
      res.writeHead(200,{'Content-Type':'application/zip','Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(p.document.name+'-安卓工程.zip')});res.end(zip);
     } finally { operation=null; }
    }else json(res,405,{error:'不支持此操作'});
-  }catch(error){json(res,400,{error:error.code==='ENOENT'?'还没有创建这个安卓项目。':error.message});}return true;
+  }catch(error){json(res,error.code==='PROJECT_NOT_FOUND'?404:(error.status||400),{error:error.message});}return true;
  }
  async function saveFromModel(id,document,expectedRevision){
   const p=await load(id);
   if(p.revision!==expectedRevision)throw new Error('生成期间页面已有手动修改，已保留手动修改。请重新生成。');
-  const cleaned=cleanDocument(document);
-  const doc=validateDocument(cleaned.document);
+  const doc=validateDocument(document);
   const before={document:p.document,revision:p.revision,history:p.history,cleanReport:p.cleanReport};
   pushHistory(p,'AI 修改前自动备份',p.document);
   p.document=doc;p.revision++;p.preview.lastReport=null;
-  if(cleaned.changed)p.cleanReport={at:Date.now(),revision:p.revision,label:'导入时自动清理文档',summary:describeCleanReport(cleaned.report),report:cleaned.report};
   try{await persist(p);}catch(error){Object.assign(p,before);throw error;}
   return publicProject(p);
  }
- function close(){closing=true;for(const child of children)child.kill('SIGTERM');if(emulatorTask)emulatorTask.kill('SIGTERM');}
+ function close(){closing=true;for(const control of planControls.values())control.controller.abort();for(const child of children)child.kill('SIGTERM');if(emulatorTask)emulatorTask.kill('SIGTERM');}
  return {handle,bridge,load,saveFromModel,close,resolveAssets:assets.hydrate};
 }

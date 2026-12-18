@@ -137,20 +137,23 @@ test('mergePaginatedAI：本地规则优先，AI 只补缺并可被应用/审计
       { pageId: 'page-profile', nodeId: 'p2-ds-2eba-banner', role: 'toast', label: '会员中心', action: { type: 'toast', message: '会员中心即将上线，敬请期待' } },
     ],
   }), { maxPages: 1 });
+  // 本地规则不再伪造「通知设置/会员中心/帮助中心」提示，而是标记阻塞。
+  assert.equal(local.bindings.length, 0, '信息行与横幅不生成假业务提示');
+  const localBlockedIds = local.blocked.map(b => b.nodeId);
+  for (const id of ['p2-ds-2eba-row', 'p2-ds-2eba-banner', 'p2-ds-2eba-help-text']) assert.ok(localBlockedIds.includes(id), id + ' 标记为阻塞');
   const merged = mergePaginatedAI(doc, local, aiResult.plan);
+  // AI 的「即将上线，敬请期待」同样不能变成绑定，转为阻塞项。
+  assert.ok(!merged.bindings.some(b => b.nodeId === 'p2-ds-2eba-banner'), 'AI 的假业务提示不得应用为动作');
+  assert.ok(merged.blocked.some(b => b.nodeId === 'p2-ds-2eba-banner' && /只是提示文字/.test(b.reason)), 'AI 假业务提示标记阻塞');
   const profileBindings = merged.bindings.filter(b => b.pageId === 'page-profile');
   const rowBindings = profileBindings.filter(b => b.nodeId === 'p2-ds-2eba-row');
   assert.equal(rowBindings.length, 1, '同一节点不重复绑定');
   assert.equal(rowBindings[0].action.message, 'AI 重复', '同一节点沿用 AI 结果，不重复追加本地绑定');
-  assert.ok(profileBindings.some(b => b.nodeId === 'p2-ds-2eba-banner' && b.action.message === '会员中心即将上线，敬请期待'), 'AI 补充横幅提示');
-  // 本地规则识别的其他绑定（未被 AI 同名节点覆盖的）在合并后仍然保留
-  const aiNodeIds = new Set(aiResult.plan.bindings.map(b => b.nodeId));
-  assert.ok(local.bindings.length > 0);
-  const localKept = local.bindings.filter(b => !aiNodeIds.has(b.nodeId));
-  assert.ok(localKept.length > 0);
-  assert.ok(localKept.every(b => merged.bindings.some(m => m.nodeId === b.nodeId)), '本地规则绑定未被丢弃');
+  assert.ok(local.blocked.every(b => merged.blocked.some(m => m.nodeId === b.nodeId)), '本地阻塞项未被丢弃');
 
   const out = validateDocument(applyFeaturePlan(doc, merged).document);
   const audit = auditFeatureCompleteness(out);
   assert.equal(audit.structural, true, JSON.stringify(audit.checks.filter(c => !c.ok)));
+  assert.equal(audit.blockers.length >= 3, true, '阻塞项随功能计划保存并返回审计');
+  assert.equal(out.pages[1].root.children.find(n => n.id === 'p2-ds-2eba-banner')?.action, undefined, '没有给横幅写入假动作');
 });

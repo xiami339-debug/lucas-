@@ -178,7 +178,12 @@
 .project-head{background:var(--arc-panel);padding:16px 20px 12px;border-bottom:1px solid var(--arc-border)}
 .project-head .headrow{gap:12px;flex-wrap:wrap}
 .project-head h1{font-size:20px;line-height:28px;font-weight:600;letter-spacing:0;color:var(--arc-text);margin:0}
-.project-head .sub{font-size:13px;line-height:20px;color:var(--arc-muted);margin:2px 0 0}
+.project-head .sub{font-size:13px;line-height:20px;color:var(--arc-muted);margin:2px 0 0;overflow-wrap:anywhere}
+.project-next{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;margin:10px 0 8px;padding:9px 12px;border:1px solid var(--arc-border);border-radius:var(--arc-radius);background:var(--arc-bg)}
+.project-next>div{flex:1 1 240px;min-width:0}
+.project-next strong{font-size:13px;color:var(--arc-text)}
+.project-head .project-next .primary:not(:disabled){background:var(--arc-primary);color:white;border-color:var(--arc-primary)}
+.project-head .project-next .primary:hover:not(:disabled){filter:brightness(.92)}
 .project-head .frame-controls{gap:6px}
 .project-head .bar{height:var(--arc-h-sm);padding:0 10px;border:1px solid var(--arc-border);border-radius:var(--arc-radius);background:var(--arc-panel);color:var(--arc-text-2);font-size:13px;font-weight:400;display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1;transition:background-color .15s,border-color .15s,color .15s}
 .project-head .bar:hover{background:var(--arc-bg);border-color:var(--arc-border-strong);color:var(--arc-text)}
@@ -566,6 +571,7 @@ html[data-theme] ::-webkit-scrollbar-thumb{background:var(--line);border-radius:
 /* 顶栏 */
 html[data-theme] .top{background:var(--top-bg);color:var(--top-ink);box-shadow:0 4px 18px rgba(30,27,75,.22);border-bottom:0}
 html[data-theme] .top .mark{background:linear-gradient(135deg,#8b83ff,#4f46e5);box-shadow:0 4px 12px rgba(124,58,237,.45)}
+html[data-theme] .top .brand strong{color:var(--top-ink)}
 html[data-theme] .top .context{color:rgba(255,255,255,.70)}
 html[data-theme] .top .bar:not(.primary){background:var(--top-chip);color:#fff;border-color:rgba(255,255,255,.20);backdrop-filter:blur(6px)}
 html[data-theme] .top .bar:not(.primary):hover{background:rgba(255,255,255,.24)}
@@ -794,7 +800,15 @@ html[data-theme] .dialog h2{letter-spacing:-.01em}
 html[data-theme] .candidate:hover,html[data-theme] .review-card:hover{transform:translateY(-2px)}
 
 #prd-stage{container-type:inline-size}
-#prd-stage .prd-actions{justify-content:space-between;gap:12px;margin:16px 0}
+#prd-stage .prd-actions{justify-content:space-between;gap:12px;margin:16px 0;flex-wrap:wrap}
+#prd-stage .prd-actions>.toolbar,#prd-stage .prd-modes{min-width:0;max-width:100%;flex-wrap:wrap}
+#prd-stage .page-plan-item{min-width:0;overflow-wrap:anywhere}
+@media(max-width:820px){
+  #prd-stage .prd-prototype{grid-template-columns:minmax(0,1fr)}
+  #prd-stage .prd-prototype-device{width:min(100%,350px);justify-self:center}
+  .project-head .stepper{flex-wrap:wrap}
+  .top .right{min-width:0;max-width:100%;flex-wrap:wrap}
+}
 #prd-stage .prd-modes{display:flex;gap:3px;padding:3px;background:var(--arc-fill);border:1px solid var(--arc-border);border-radius:var(--arc-radius)}
 #prd-stage .prd-modes .bar{height:32px;min-width:64px;border:0;background:transparent;color:var(--arc-muted)}
 #prd-stage .prd-modes .bar[aria-pressed=true]{background:var(--arc-panel);color:var(--arc-primary);box-shadow:0 1px 3px #12102718}
@@ -803,6 +817,34 @@ html[data-theme] .candidate:hover,html[data-theme] .review-card:hover{transform:
 #prd-stage .prd-task p:empty{display:none}
 #prd-stage .prd-editor>h3{margin:24px 0 8px}
 #prd-stage .prd-editor>.bar{margin-bottom:12px}
+.prd-prototype{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,350px);gap:20px;align-items:start;padding-bottom:12px}
+.prd-prototype-controls{min-width:0;padding:16px;border:1px solid var(--arc-border);border-radius:var(--arc-radius);background:var(--arc-panel)}
+.prd-prototype-controls h3{margin:0 0 5px}
+.prd-prototype-controls h4{margin:16px 0 8px}
+.prd-prototype-controls>div>.bar{margin-top:12px}
+.prd-prototype-picker{display:flex;flex-wrap:wrap;gap:8px}
+.prd-prototype-picker .bar{height:auto;min-height:36px;white-space:normal;text-align:start;overflow-wrap:anywhere}
+.prd-prototype-picker .bar[aria-pressed="true"]{border-color:var(--arc-primary);background:var(--arc-primary-light);color:var(--arc-text);font-weight:650}
+.prd-prototype-device{display:grid;grid-template-rows:auto minmax(0,1fr);height:clamp(420px,63vh,635px);min-width:0;border:5px solid var(--arc-text);border-radius:26px;overflow:hidden;background:var(--arc-bg)}
+.prd-prototype-device-head{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px;border-bottom:1px solid var(--arc-border);background:var(--arc-panel)}
+.prd-prototype-device-head h4{font-size:14px;margin:0;text-align:center;overflow-wrap:anywhere}
+.prd-prototype-device-head .bar{flex-shrink:0}
+.prd-prototype-screen{overflow:auto;min-height:0;padding:12px;overflow-wrap:anywhere}
+.prd-prototype-card{display:grid;gap:10px;border:1px solid var(--arc-border);border-radius:var(--arc-radius);padding:12px;background:var(--arc-panel)}
+.prd-prototype-card>*{margin:0}
+.prd-prototype-card h5{font-size:15px}
+.prd-prototype-card p{white-space:pre-line;font-size:13px;line-height:1.6}
+.prd-prototype-card .bar{height:auto;min-height:38px;white-space:normal}
+.prd-prototype-card .primary:not(:disabled){color:white;background:var(--arc-primary);border-color:var(--arc-primary)}
+.prd-prototype-field{display:grid;gap:5px;font-size:13px}
+.prd-prototype-field input{height:39px;width:100%;padding:0 8px;color:var(--arc-text);background:var(--arc-panel);border:1px solid var(--arc-border-strong);border-radius:var(--arc-radius)}
+.prd-prototype-choice{display:flex;align-items:center;gap:8px;font-size:13px}
+.prd-prototype-result{padding:8px;border-radius:var(--arc-radius);color:var(--arc-text);background:var(--arc-fill)}
+.prd-prototype-frame{display:block;max-width:100%;max-height:260px;object-fit:contain;margin:0 auto 10px;border-radius:6px}
+@container(max-width:670px){
+  .prd-prototype{grid-template-columns:minmax(0,1fr);gap:12px}
+  .prd-prototype-device{width:min(100%,350px);justify-self:center}
+}
 .prd-reader{display:grid;grid-template-columns:minmax(0,1fr) clamp(172px,24%,232px);align-items:start;gap:18px}
 .prd-sheet,.prd-directory{min-width:0;color:var(--arc-text);border:1px solid var(--arc-border);background:var(--arc-panel);border-radius:var(--arc-radius-card)}
 .prd-sheet{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:clamp(450px,57vh,690px);overflow:hidden;border-top:3px solid var(--arc-primary)}
@@ -822,7 +864,7 @@ html[data-theme] .candidate:hover,html[data-theme] .review-card:hover{transform:
 .prd-reader-content .prd-overview-brief{margin-top:20px}
 .prd-metadata{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px;padding:14px;background:var(--arc-fill);border-radius:var(--arc-radius)}
 .prd-metadata dt,.prd-read-checks dt{color:var(--arc-muted);font-size:12px}
-.prd-metadata dd,.prd-read-checks dd{margin:0;font-weight:500}
+.prd-metadata dd,.prd-read-checks dd{margin:0;font-weight:500;white-space:pre-line}
 .prd-reader-content .prd-read-checks>li{padding-bottom:12px;border-bottom:1px solid var(--arc-border)}
 .prd-read-checks dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;margin:6px 0}
 .prd-table-scroll{overflow:auto;max-width:100%}
@@ -874,11 +916,10 @@ html[data-theme] .candidate:hover,html[data-theme] .review-card:hover{transform:
 <div class="layout">
 <aside class="rail"><div class="headrow"><h2 class="section-label">项目</h2><div class="rail-actions"><button class="icon-btn" id="new" aria-label="新建项目" title="新建项目">+</button></div></div><div class="rail-tools"><button class="rail-link" id="organize">整理</button><button class="rail-link" id="new-folder">新建文件夹</button></div><div class="projects" id="projects"></div><button class="rail-link trash-link" id="project-trash" hidden>回收站</button><button class="rail-link" id="standards-toggle" hidden>记录设计习惯规范：关</button>
 <label class="bar files" style="margin-top:14px">恢复项目备份<input id="restore" type="file" accept=".json,application/json" aria-label="恢复项目备份"></label></aside>
-<main class="center"><section class="empty-workspace" id="empty-workspace" hidden><h1>还没有项目</h1><button class="bar primary" id="new-empty">新建项目</button></section><header class="project-head" id="project-header"><div class="headrow"><h1 id="project-title"></h1><div class="frame-controls"><button class="bar" id="page-plan">页面规划</button><select class="bar" id="canvas-size" aria-label="手机画布尺寸">%%CANVAS_OPTIONS%%</select><button class="bar" id="resize" aria-pressed="false">桌面画布</button></div></div><p class="sub" id="project-sub"></p><nav class="tabs stepper" aria-label="项目流程"><button class="tab step" data-view="brief"><span>1</span>需求</button><button class="tab step" data-view="prd"><span>2</span>AI PRD</button><button class="tab step" data-view="design"><span>3</span>方案与定稿</button><button class="tab step" data-view="develop" id="develop-tab"><span>4</span>安卓开发</button><button class="tab step" data-view="preview"><span>5</span>预览与交付</button><button class="tab ghost" data-view="code" title="直接编辑 HTML 源码">源码</button></nav></header>
+<main class="center"><section class="empty-workspace" id="empty-workspace" hidden><h1>还没有项目</h1><button class="bar primary" id="new-empty">新建项目</button></section><header class="project-head" id="project-header"><div class="headrow"><h1 id="project-title"></h1><div class="frame-controls"><button class="bar" id="page-plan">页面规划</button><select class="bar" id="canvas-size" aria-label="手机画布尺寸">%%CANVAS_OPTIONS%%</select><button class="bar" id="resize" aria-pressed="false">桌面画布</button></div></div><div class="project-next"><div role="status"><strong id="project-stage"></strong><p class="sub" id="project-sub"></p></div><button class="bar primary" id="flow-action" type="button" hidden></button></div><nav class="tabs stepper" aria-label="项目流程"><button class="tab step" data-view="brief"><span>1</span>需求</button><button class="tab step" data-view="prd"><span>2</span>AI PRD</button><button class="tab step" data-view="design"><span>3</span>方案与定稿</button><button class="tab step" data-view="develop" id="develop-tab"><span>4</span>安卓开发</button><button class="tab step" data-view="preview"><span>5</span>预览与交付</button><button class="tab ghost" data-view="code" title="直接编辑 HTML 源码">源码</button></nav></header>
 <section class="flow" id="flow" aria-labelledby="flow-title" hidden>
 <div class="headrow flow-head"><h2 id="flow-title">项目进度</h2><span class="flow-count" id="flow-count"></span></div>
 <details class="flow-details" id="flow-details"><summary id="flow-summary">详细进度</summary><ol class="flow-list" id="flow-list"></ol></details><div class="task-meter" id="flow-meter" hidden><div class="task-meter-label"><strong class="task-percent"></strong><span class="task-timing"></span></div><progress max="100" aria-label="生成阶段估算进度"></progress><div class="toolbar task-actions" hidden><button type="button" class="bar task-toggle">暂停</button><button type="button" class="bar task-stop">停止</button></div></div>
-<div class="flow-note"><p id="flow-note" role="status"></p><button class="bar primary" id="flow-action" hidden></button></div>
 </section>
 <div class="view" id="project-view">
   <section class="output-studio" data-panel="preview">
@@ -932,7 +973,7 @@ html[data-theme] .candidate:hover,html[data-theme] .review-card:hover{transform:
 const token = '%%SESSION%%';
 const prdJobs=new Map();
 let refreshPrdTask=null;
-function prdInput(project){
+function prdInput(project,{includeEvidence=true}={}){
   const prdPages=(project.pagePlan?.pages||[]).flatMap(page=>{
     const version=page.versions?.find(item=>item.id===page.prdSourceVersion)||page.versions?.at(-1);
     if(!version?.figma)return [];
@@ -943,7 +984,7 @@ function prdInput(project){
       if(text&&!labels.includes(text))labels.push(text);
       for(const child of node.children||[])collect(child);
     }
-    collect(version.figmaNative?.root);
+    if(includeEvidence)collect(version.figmaNative?.root);
     const fileKey=String(version.figma.url||'').match(/\/(?:design|file|proto)\/([^/?#]+)/)?.[1]||'';
     return [{name:page.name,version:version.id,fileKey,nodeId:version.figma.nodeId,requirements:page.requirements||'',labels,prototype:version.prototype||[]}];
   });
@@ -954,7 +995,7 @@ function prdSource(input){
   return JSON.stringify([input.title,input.brief,pages]);
 }
 function currentPrd(project){
-  return project.prd?.items?.length&&project.prd.confirmedAt&&project.prd.source===prdSource(prdInput(project))&&project.prd.markdown;
+  return project.prd?.items?.length&&project.prd.confirmedAt&&project.prd.source===prdSource(prdInput(project,{includeEvidence:false}))&&project.prd.markdown;
 }
 function prdPageMatch(project,name){
   const normalize=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/^\s*\d+[ _.-]+/,'').trim();
@@ -1173,6 +1214,16 @@ function createPrdReader(project,input,items){
         for(const [label,value] of [['关联页面',page?.name||(item.pageId==='home'?'主页面':item.page?'待关联 · '+item.page:'待关联')],['操作',item.action],['预期',item.expected]]){
           if(value)fields.append(make('dt',label),make('dd',value));
         }
+        const extraFields=[
+          ['关联控件',item.control],
+          ['业务规则',Array.isArray(item.businessRules)?item.businessRules.join('；'):''],
+          ['数据结构',Array.isArray(item.dataKeys)?item.dataKeys.join('、'):''],
+          ['实现方式',item.implementation],
+          ['依赖',Array.isArray(item.dependencies)?item.dependencies.join('、'):''],
+          ['验收方式',item.acceptance?.method?(({manual:'人工',auto:'自动',either:'人工或自动'})[item.acceptance.method]||item.acceptance.method):''],
+          ['验收条件',Array.isArray(item.acceptance?.steps)?item.acceptance.steps.map((step,i)=>(i+1)+'. '+step).join('\n'):''],
+        ];
+        for(const [label,value] of extraFields){if(value)fields.append(make('dt',label),make('dd',value));}
         row.append(fields);checks.append(row);
       }
       content.append(checks);
@@ -1190,6 +1241,191 @@ function createPrdReader(project,input,items){
     list.replaceChildren(...buttons.map(button=>{const li=make('li','');li.append(button);return li;}));
     show(current);
   }};
+}
+
+function createPrdPrototype(project,items){
+  const layout=make('section','','prd-prototype');
+  layout.setAttribute('aria-label','可点击原型');
+  const controls=make('div','','prd-prototype-controls');
+  const heading=make('h3','可点击原型');
+  const hint=make('p','','hint');
+  const groups=make('div','');
+  const empty=make('div','','prd-prototype-empty');
+  controls.append(heading,hint,groups,empty);
+
+  const device=make('section','','prd-prototype-device');
+  device.setAttribute('aria-label','手机样机');
+  const chrome=make('header','','prd-prototype-device-head');
+  const title=make('h4','');
+  title.tabIndex=-1;
+  const back=listAction('返回',()=>{current=history.pop();paint(true);});
+  const reset=listAction('重置',()=>{scratch.clear();history.length=0;current=steps[0]||pages[0];paint(true);});
+  chrome.append(back,title,reset);
+  const screen=make('div','','prd-prototype-screen');
+  device.append(chrome,screen);
+  layout.append(controls,device);
+
+  let pages=[],steps=[],current=null,history=[],signature='',demo=false;
+  const scratch=new Map();
+  const nodeId=value=>String(value||'').replace(/-/g,':');
+  const matchPage=(name,entries)=>{
+    const matches=entries.filter(entry=>entry.name.trim()===name?.trim());
+    return matches.length===1?matches[0]:null;
+  };
+  function model(){
+    const planned=(project.pagePlan?.pages||[]).map(page=>{
+      const version=page.versions.find(entry=>entry.id===page.approvedId)||
+        page.versions.find(entry=>entry.id===page.prdSourceVersion)||page.versions.at(-1);
+      const url=String(version?.figma?.url||'');
+      return {id:page.id,name:page.name,version:version?.id,src:version?.src,
+        file:url.match(/\/(?:design|file|proto)\/([^/?#]+)/)?.[1]||'',node:nodeId(version?.figma?.nodeId),
+        links:Array.isArray(version?.prototype)?version.prototype:[]};
+    });
+    const allPages=[...planned];
+    const flow=[];
+    for(const item of items){
+      if(!item.title?.trim()||!item.action?.trim()||!item.expected?.trim())continue;
+      const name=item.page?.trim()||'主页面';
+      let page=allPages.find(entry=>entry.id===item.pageId)||matchPage(name,allPages);
+      if(!page){
+        page={id:'prd:'+name,name,links:[]};
+        allPages.push(page);
+      }
+      flow.push({id:item.id,name:item.title,page,item});
+    }
+    return {allPages,flow};
+  }
+  function jump(target){
+    if(!target||target===current)return;
+    if(current)history.push(current);
+    current=target;paint(true);
+    if(getComputedStyle(layout).gridTemplateColumns.split(' ').length===1){
+      device.scrollIntoView({block:'nearest'});
+    }
+  }
+  function openDemo(){
+    demo=true;
+    const itemsPage={id:'demo-supply',name:'物品清单',links:[]};
+    const resultPage={id:'demo-result',name:'保存结果',links:[]};
+    pages=[itemsPage,resultPage];
+    steps=[
+      {id:'demo-edit',name:'填写物品名称',page:itemsPage,item:{control:'物品名称',action:'输入一件要记录的物品。',expected:'物品名称已记录。'}},
+      {id:'demo-finish',name:'查看保存结果',page:resultPage,item:{action:'查看刚才填写的物品。',expected:'清单里出现了新增物品。'}},
+    ];
+    scratch.clear();history=[];current=steps[0];paint();
+  }
+  function paint(focus=false){
+    hint.textContent=demo?'示例 · 试着填写物品名称，再打开保存结果。':'原型演练 · 可试走 Figma 连线或模拟 PRD 条目。输入和结果只在本次预览中保留。';
+    empty.hidden=Boolean(current);
+    device.hidden=!current;
+    groups.replaceChildren();
+    if(!current){
+      empty.replaceChildren(make('p','导入 Figma 画板，或在 PRD 中填写验收条目，即可预览当前项目。','hint'),
+        listAction('体验示例',openDemo));
+      return;
+    }
+    function picker(label,entries){
+      if(!entries.length)return;
+      const list=make('div','','prd-prototype-picker');
+      list.setAttribute('role','group');
+      list.setAttribute('aria-label',label);
+      for(const entry of entries){
+        const button=listAction(entry.name,()=>jump(entry));
+        button.setAttribute('aria-pressed',String(entry===current||(!entry.item&&entry===current.page)));
+        list.append(button);
+      }
+      groups.append(make('h4',label),list);
+    }
+    picker('页面',pages);
+    picker('流程步骤',steps);
+    if(demo)groups.append(listAction('返回当前项目',()=>{demo=false;signature='';render();}));
+    const page=current.page||current;
+    title.textContent=page.name;
+    back.disabled=!history.length;
+    screen.replaceChildren();
+    screen.scrollTop=0;
+    if(current.item){
+      const step=current;
+      const item=step.item;
+      const index=steps.indexOf(step);
+      const value=scratch.get(step.id)||{text:'',checked:false,tested:false};
+      scratch.set(step.id,value);
+      const card=make('article','','prd-prototype-card');
+      card.append(make('p','步骤 '+(index+1)+' / '+steps.length,'hint'),make('h5',step.name),make('p',item.action));
+      if(demo&&step.id==='demo-finish'&&scratch.get('demo-edit')?.text.trim()){
+        card.append(make('p',scratch.get('demo-edit').text.trim(),'prd-prototype-result'));
+      }
+      const result=make('p',value.tested?'预演结果 · '+item.expected:'','prd-prototype-result');
+      result.setAttribute('role','status');
+      result.hidden=!value.tested;
+      const next=steps[index+1];
+      const nextButton=next?listAction('下一步 · '+next.name,()=>jump(next)):null;
+      function update(){
+        result.hidden=!value.tested;
+        result.textContent=value.tested?'预演结果 · '+item.expected:'';
+        if(nextButton)nextButton.hidden=!value.tested;
+      }
+      const action=listAction('模拟执行',()=>{value.tested=true;update();},'bar primary');
+      function change(){
+        value.tested=false;
+        action.disabled=needsText?!value.text.trim():needsChoice&&!value.checked;
+        update();
+      }
+      const needsText=/(?:输入|填写|录入)(?!框|法)/.test(item.action);
+      const needsChoice=!needsText&&/(选择|勾选|选中)/.test(item.action);
+      if(needsText){
+        const field=make('label',item.control||'试填内容','prd-prototype-field');
+        const input=document.createElement('input');
+        input.type='text';input.maxLength=160;input.autocomplete='off';input.value=value.text;
+        input.oninput=()=>{value.text=input.value;change();};
+        field.append(input);card.append(field);
+      }else if(needsChoice){
+        const field=make('label','','prd-prototype-choice');
+        const input=document.createElement('input');
+        input.type='checkbox';input.checked=value.checked;
+        input.onchange=()=>{value.checked=input.checked;change();};
+        field.append(input,document.createTextNode(item.control||'完成选择'));card.append(field);
+      }
+      action.disabled=needsText?!value.text.trim():needsChoice&&!value.checked;
+      card.append(action,result);
+      if(nextButton){nextButton.hidden=!value.tested;card.append(nextButton);}
+      screen.append(card);
+    }else{
+      if(page.src){
+        const frame=document.createElement('img');
+        frame.className='prd-prototype-frame';frame.alt=page.name+'画板';frame.src=page.src;
+        screen.append(frame);
+      }
+      const actions=make('div','','prd-prototype-card');
+      for(const link of page.links){
+        if(!['ON_CLICK','ON_TAP'].includes(link?.trigger)||!['NODE','NAVIGATE','BACK','CLOSE'].includes(link.action))continue;
+        if(['BACK','CLOSE'].includes(link.action)){
+          const button=listAction(link.label||'返回',()=>{current=history.pop();paint(true);});
+          button.disabled=!history.length;actions.append(button);continue;
+        }
+        const matches=pages.filter(entry=>page.file&&entry.file===page.file&&entry.node===nodeId(link.target));
+        if(matches.length===1)actions.append(listAction(link.label||'打开'+matches[0].name,()=>jump(matches[0])));
+      }
+      for(const step of steps.filter(entry=>entry.page===page))actions.append(listAction(step.name,()=>jump(step)));
+      if(!actions.childElementCount)actions.append(make('p','此页暂无可试的跳转或验收条目。','hint'));
+      screen.append(actions);
+    }
+    if(focus)title.focus({preventScroll:true});
+  }
+  function render(){
+    if(!demo){
+      const {allPages,flow}=model();
+      const key=JSON.stringify([
+        allPages.map(({id,name,version})=>[id,name,version]),
+        flow.map(({id,page,item})=>[id,page.id,item.title,item.action,item.expected,item.control]),
+      ]);
+      if(key!==signature){
+        signature=key;pages=allPages;steps=flow;current=steps[0]||pages[0];history=[];scratch.clear();
+      }
+    }
+    paint();
+  }
+  return {layout,render};
 }
 
 let prdDraftFlush=null;
@@ -1216,21 +1452,26 @@ function openPrd(project=select(),{next,auto=false,beforeDevelopment=false}={}){
   editor.placeholder='AI 将生成可编辑的 Markdown 文档。';
   label.append(editor);
   const reader=createPrdReader(project,input,items);
+  const prototype=createPrdPrototype(project,items);
   const editPanel=make('div','','prd-editor');
   const modes=make('div','','prd-modes');
   modes.setAttribute('role','group');
   modes.setAttribute('aria-label','PRD 显示模式');
   const readButton=listAction('阅读',()=>setPrdMode('read'));
   const editButton=listAction('编辑',()=>setPrdMode('edit'));
-  modes.append(readButton,editButton);
+  const prototypeButton=listAction('可点击原型',()=>setPrdMode('prototype'));
+  modes.append(readButton,prototypeButton,editButton);
   let mode=editor.value.trim()?'read':'edit';
   function setPrdMode(nextMode){
     mode=nextMode;
     if(mode==='read'){flushDraft();reader.render(editor.value);}
+    if(mode==='prototype'){flushDraft();prototype.render();}
     reader.layout.hidden=mode!=='read';
+    prototype.layout.hidden=mode!=='prototype';
     editPanel.hidden=mode!=='edit';
     readButton.disabled=!editor.value.trim();
     readButton.setAttribute('aria-pressed',mode==='read');
+    prototypeButton.setAttribute('aria-pressed',mode==='prototype');
     editButton.setAttribute('aria-pressed',mode==='edit');
   }
   const toolbar=make('div','','toolbar prd-actions');
@@ -1297,7 +1538,37 @@ function openPrd(project=select(),{next,auto=false,beforeDevelopment=false}={}){
         item.pageId=choice.value||null;
         invalidate();
       };
-      field.append(choice);card.append(field,listAction('移除此条',()=>{items.splice(index,1);invalidate();renderItems();}));
+      const extra=make('details','','');
+      extra.append(make('summary','开发与验收字段（选填：控件、规则、数据、依赖、验收条件）'));
+      const extraGrid=make('div','','fields');
+      const bindExtra=(label,key,kind,placeholder)=>{
+        const wrap=make('label',label,'field');
+        const area=document.createElement(kind==='list'||kind==='rules'?'textarea':'input');
+        if(area.tagName==='TEXTAREA')area.rows=2;
+        area.value=kind==='rules'?(item.businessRules||[]).join('；'):kind==='list'?((key==='acceptanceSteps'?item.acceptance?.steps:item[key])||[]).join('\n'):(key==='acceptanceMethod'?item.acceptance?.method||'':item[key]||'');
+        area.placeholder=placeholder;
+        area.oninput=()=>{
+          const value=area.value;
+          if(kind==='rules')item.businessRules=value.split(/[；;\n]/).map(text=>text.trim()).filter(Boolean).slice(0,20);
+          else if(kind==='list'){
+            const list=value.split('\n').map(text=>text.trim()).filter(Boolean).slice(0,30);
+            if(key==='acceptanceSteps'){item.acceptance={...(item.acceptance||{}),steps:list};if(!item.acceptance.method)item.acceptance.method='either';}
+            else item[key]=list;
+          }else if(key==='acceptanceMethod')item.acceptance={...(item.acceptance||{}),method:value};
+          else item[key]=value.trim();
+          invalidate();
+        };
+        wrap.append(area);extraGrid.append(wrap);
+      };
+      bindExtra('关联控件','control','text','例如：保存按钮 / 标题区域');
+      bindExtra('业务规则（分号或换行分隔）','businessRules','rules','例如：点击后保存；未填写时提示');
+      bindExtra('数据结构（字段名，换行分隔）','dataKeys','list','例如：saved\nitems');
+      bindExtra('实现方式','implementation','text','例如：toggle 动作 + 文本模板');
+      bindExtra('依赖（换行分隔）','dependencies','list','例如：登录\n数据接口');
+      bindExtra('验收方式','acceptanceMethod','text','manual / auto / either');
+      bindExtra('验收条件（每行一条）','acceptanceSteps','list','例如：点击保存后按钮状态切换并记住结果');
+      extra.append(extraGrid);
+      field.append(choice);card.append(field,extra,listAction('移除此条',()=>{items.splice(index,1);invalidate();renderItems();}));
       return card;
     }));
   }
@@ -1329,7 +1600,7 @@ function openPrd(project=select(),{next,auto=false,beforeDevelopment=false}={}){
     if(!items.length||items.some(item=>!item.title.trim()||!item.action.trim()||!item.expected.trim())){
       update('请用 AI 生成验收条目，或手动补齐每条的标题、操作和预期结果。');return;
     }
-    if(prdSource(prdInput(project))!==source){update('起草期间需求或画板有更新，请重新打开 PRD。');return;}
+    if(prdSource(prdInput(project,{includeEvidence:false}))!==source){update('起草期间需求或画板有更新，请重新打开 PRD。');return;}
     try{record(true);await saveQueue;update('PRD 已确认。');if(next)await next();}
     catch(error){update(error.message);}
   },project.prd?.markdown?'bar primary':'bar');
@@ -1337,6 +1608,15 @@ function openPrd(project=select(),{next,auto=false,beforeDevelopment=false}={}){
     revise:'更新框架图',effect:'生成效果图',reconstruct:'复刻可编辑页面',trace:'提取框架',
     icon:'生成图标',android:'生成安卓页面','asset-repair':'修复素材','asset-detect':'识别切图'};
   const taskPanel=make('section','','page-plan-item');
+  const sourcePreview=make('section','','page-plan-item');
+  sourcePreview.hidden=true;
+  sourcePreview.append(make('h3','起草依据'));
+  if(input.brief?.trim())sourcePreview.append(make('p',input.brief.trim(),'hint'));
+  if(input.prdPages.length){
+    const list=make('ul','');
+    for(const page of input.prdPages)list.append(make('li',page.name));
+    sourcePreview.append(list);
+  }
   const taskTitle=make('strong','当前任务');
   const taskMessage=make('p','正在读取任务状态…','hint');
   const taskActions=make('div','','toolbar');
@@ -1351,7 +1631,7 @@ function openPrd(project=select(),{next,auto=false,beforeDevelopment=false}={}){
   function showTask(task,message){
     activeTask=task;
     const owner=task&&state.projects.find(item=>item.id===task.projectId||item.pending===task.id||item.pagePlan?.batch?.jobId===task.id);
-    const name=task?[taskNames[task.kind]||'正在处理',owner?.title,task.targetName].filter(Boolean).join(' · '):'';
+    const name=task?[taskNames[task.kind]||'正在处理',owner?.title||(task.projectId===project.id?project.title:''),task.targetName].filter(Boolean).join(' · '):'';
     const title=name?'当前任务 · '+name:'当前任务';
     const detail=message||(task
       ?task.pausedAt&&task.provider==='handoff'
@@ -1391,6 +1671,7 @@ function openPrd(project=select(),{next,auto=false,beforeDevelopment=false}={}){
   }
   function busy(value){
     drafting=value;
+    sourcePreview.hidden=!value||Boolean(editor.value.trim());
     for(const control of [confirm,saveDraft,editor,add,...checklist.querySelectorAll('input,textarea,select,button')])control.disabled=value;
     generate.disabled=value||Boolean(activeTask);
   }
@@ -1405,7 +1686,7 @@ function openPrd(project=select(),{next,auto=false,beforeDevelopment=false}={}){
         let retries=0;
         while(job.status==='running'){
           for(const caller of running.listeners)caller(job.message||'AI 正在起草 PRD…');
-          await new Promise(resolve=>setTimeout(resolve,1000));
+          await new Promise(resolve=>setTimeout(resolve,retries?1000:500));
           try{
             job=await api('/jobs/'+job.id);
             retries=0;
@@ -1426,7 +1707,7 @@ function openPrd(project=select(),{next,auto=false,beforeDevelopment=false}={}){
         update('PRD 已有更新，保留当前编辑内容。');return;
       }
       const {markdown,items:generated}=job.result;
-      if(prdSource(prdInput(project))!==source){update('需求或画板已更改，请重新打开 PRD 再生成。');return;}
+      if(prdSource(prdInput(project,{includeEvidence:false}))!==source){update('需求或画板已更改，请重新打开 PRD 再生成。');return;}
       editor.value=markdown;
       const pages=project.pagePlan?.pages||[];
       const singlePage=new Set(generated.map(item=>item.page)).size===1;
@@ -1445,7 +1726,8 @@ function openPrd(project=select(),{next,auto=false,beforeDevelopment=false}={}){
       generate.classList.remove('primary');
       confirm.classList.add('primary');
       setPrdMode('read');
-      update('AI 草稿已生成。核对待确认事项和验收条目，再确认 PRD。');
+      const elapsed=job.timing?.totalMs;
+      update('AI 草稿已生成'+(Number.isFinite(elapsed)?' · 用时 '+Math.round(elapsed/1000)+' 秒':'')+'。核对待确认事项和验收条目，再确认 PRD。');
     }catch(error){
       if(error.activeJob){
         blocked=true;showTask(error.activeJob);
@@ -1464,7 +1746,7 @@ function openPrd(project=select(),{next,auto=false,beforeDevelopment=false}={}){
   taskPanel.classList.add('prd-task');
   editPanel.append(label,make('h3','开发与验收清单'),
     make('p','把条目关联到操作发生的页面。页面定稿后，条目会随对应设计版本进入安卓开发和验收。','hint'),add,checklist);
-  body.append(status,taskPanel,toolbar,reader.layout,editPanel);
+  body.append(status,taskPanel,sourcePreview,toolbar,reader.layout,prototype.layout,editPanel);
   renderItems();
   setPrdMode(mode);
   refreshPrdTask=refreshTask;
@@ -1531,7 +1813,7 @@ async function openNativeEditor(options={}){
    savedLocal=true;
   }catch(error){if(!savedServer)lastError=error;}
   if(!savedServer&&!savedLocal)throw lastError||new Error('交接上下文保存失败。');
-  location.href='/android?project='+encodeURIComponent(p.id);
+  location.href='/android?project='+encodeURIComponent(p.id)+(options.review?'&review=1':'');
  }catch(e){updateStatus('无法保存开发参考，原项目已保留：'+e.message,true);}
 }
 document.getElementById('native-editor-open').onclick=openNativeEditor;
@@ -1589,16 +1871,102 @@ function read(){
     request.onerror=()=>reject(request.error);
   });
 }
+let workInputSaveTimer=null;
+let workspaceVersion=0;
+let workspaceBase=null;
+let mergeOnSave=false;
+let workspaceConflict=false;
+const sameValue=(a,b)=>Object.is(a,b)||(
+  a!==undefined&&b!==undefined&&typeof a===typeof b&&
+  a!==null&&b!==null&&typeof a==='object'&&JSON.stringify(a)===JSON.stringify(b)
+);
+function mergeValue(before,local,remote,name){
+  if(sameValue(before,local))return remote;
+  if(sameValue(before,remote)||sameValue(local,remote))return local;
+  throw new Error('另一个标签页同时修改了'+name+'。本页的修改仍在，请先备份再刷新。');
+}
+function mergeWorkspace(before,local,remote){
+  function mergeEntries(previous=[],edited=[],saved=[],name){
+    const old=new Map(previous.map(item=>[item.id,item]));
+    const mine=new Map(edited.map(item=>[item.id,item]));
+    const theirs=new Map(saved.map(item=>[item.id,item]));
+    const oldOrder=previous.map(item=>item.id).filter(id=>mine.has(id)&&theirs.has(id));
+    const reordered=entries=>entries.map(item=>item.id).filter(id=>oldOrder.includes(id));
+    const mineOrder=reordered(edited),theirOrder=reordered(saved);
+    const order=sameValue(mineOrder,oldOrder)?saved:edited;
+    if(!sameValue(mineOrder,oldOrder)&&!sameValue(theirOrder,oldOrder)&&!sameValue(mineOrder,theirOrder)){
+      throw new Error('另一个标签页也调整了'+name+'的顺序。本页的修改仍在，请先备份再刷新。');
+    }
+    return [...new Set([...order,...edited,...saved].map(item=>item.id))].flatMap(id=>{
+      const a=old.get(id),b=mine.get(id),c=theirs.get(id);
+      if(!a||!b||!c)return mergeValue(a,b,c,name+'「'+(b?.title||c?.title||a?.title||id)+'」')||[];
+      return Object.fromEntries([...new Set([...Object.keys(a),...Object.keys(b),...Object.keys(c)])]
+        .map(key=>[key,mergeValue(a[key],b[key],c[key],name+'「'+(b.title||b.name||id)+'」的同一项内容')])
+        .filter(([,value])=>value!==undefined));
+    });
+  }
+  const result={...remote};
+  for(const key of new Set([...Object.keys(local),...Object.keys(before)])){
+    if(['active','_workspaceVersion'].includes(key))continue;
+    result[key]=['projects','folders','trash'].includes(key)
+      ?mergeEntries(before[key],local[key],remote[key],({projects:'项目',folders:'文件夹',trash:'回收站'})[key])
+      :mergeValue(before[key],local[key],remote[key],'工作台设置');
+  }
+  result.active=local.active;
+  return result;
+}
+window.addEventListener('beforeunload',event=>{
+  if(workspaceConflict){event.preventDefault();event.returnValue='';}
+});
+function flushWorkInputSave(){
+  if(workInputSaveTimer!==null)save();
+}
+function queueWorkInputSave(){
+  clearTimeout(workInputSaveTimer);
+  workInputSaveTimer=setTimeout(save,280);
+  $('saved').textContent='正在保存…';
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='hidden')flushWorkInputSave();
+});
+window.addEventListener('pagehide',flushWorkInputSave);
 function save(){
+  clearTimeout(workInputSaveTimer);
+  workInputSaveTimer=null;
   const snapshot=structuredClone(state);
   saveQueue=saveQueue.catch(()=>{}).then(()=>new Promise((resolve,reject)=>{
     if(!db) return reject(new Error('浏览器存储不可用'));
     const transaction=db.transaction('projects','readwrite');
-    transaction.objectStore('projects').put(snapshot,'workspace');
-    transaction.oncomplete=resolve;
-    transaction.onerror=()=>reject(transaction.error);
+    const store=transaction.objectStore('projects');
+    const lookup=store.get('workspace');
+    let nextVersion,merged=false,failure;
+    lookup.onsuccess=()=>{
+      try{
+        const latest=lookup.result;
+        const currentVersion=latest?._workspaceVersion||0;
+        merged=latest&&(mergeOnSave||currentVersion!==workspaceVersion);
+        const next=merged?mergeWorkspace(workspaceBase||{},snapshot,latest):snapshot;
+        nextVersion=currentVersion+1;
+        store.put({...next,_workspaceVersion:nextVersion},'workspace');
+      }catch(error){failure=error;transaction.abort();}
+    };
+    transaction.oncomplete=()=>{
+      workspaceVersion=nextVersion;
+      workspaceBase=snapshot;
+      mergeOnSave=mergeOnSave||Boolean(merged);
+      resolve(Boolean(merged));
+    };
+    transaction.onabort=()=>reject(failure||transaction.error||new Error('保存失败'));
+    transaction.onerror=()=>reject(failure||transaction.error);
   }));
-  saveQueue.then(()=>$('saved').textContent='已保存到本机浏览器',()=>$('saved').textContent='无法保存，请使用项目备份');
+  saveQueue.then(merged=>{
+    workspaceConflict=false;
+    if(workInputSaveTimer===null)$('saved').textContent=merged?'已保存并合并其他标签页修改':'已保存到本机浏览器';
+  },failure=>{
+    workspaceConflict=true;
+    $('saved').textContent='当前修改尚未保存，请先备份';
+    updateStatus(failure.message,true);
+  });
 }
 function updateStatus(text, failed=false){
   status=text; error=failed;
@@ -2294,7 +2662,7 @@ function renderFlow(p){
   const labels=wireRoute?['提交需求','Lucas 生成提示词','绘制框架','选定框架','生成效果图','确认高保真定稿','开发与实时预览']:flowLabels;
   $('flow-list').style.setProperty('--flow-columns',labels.length);
   $('flow').hidden=!(task||p.plan||p.designs.length||p.wireframe);
-  if($('flow').hidden)return;
+  if($('flow').hidden){renderProjectNext(p);return;}
   const running=Boolean(p.pending);
   const plan=Boolean(p.plan&&!hasTestLucasPrompts(p.plan)&&canvasSize(p.plan)===canvasSize(p));
   const testResult=!data&&(hasTestLucasFramework(p)||hasTestLucasPrompts(p.plan));
@@ -2406,20 +2774,89 @@ function renderFlow(p){
       actionLabel='返回项目需求';action=()=>setView('brief');
     }
   }
-  const note=$('flow-note');
-  const noteKey=String(running)+message;
-  if(note.dataset.key!==noteKey){
-    note.dataset.key=noteKey;
-    note.replaceChildren();
-    if(running){
-      const spinner=make('span','','flow-working');
-      spinner.setAttribute('aria-hidden','true');note.append(spinner);
+  renderProjectNext(p,{running,failed,partial,stage:labels[current],message,actionLabel,action});
+}
+
+let nativeProgress=null;
+let nativeProgressRequest=0;
+function refreshNativeProgress(p,force=false){
+  if(!force&&nativeProgress?.id===p.id)return;
+  const sequence=++nativeProgressRequest;
+  nativeProgress={id:p.id};
+  api('/android-progress?project='+encodeURIComponent(p.id)).then(progress=>{
+    if(sequence!==nativeProgressRequest||select()?.id!==p.id)return;
+    nativeProgress={id:p.id,...progress};
+    renderFlow(p);
+  }).catch(()=>{});
+}
+window.addEventListener('pageshow',event=>{if(event.persisted&&state&&select())refreshNativeProgress(select(),true);});
+window.addEventListener('focus',()=>{if(state&&select())refreshNativeProgress(select(),true);});
+
+function renderProjectNext(p,flow={}){
+  const pages=p.pagePlan?.pages||[];
+  const approved=pages.filter(page=>page.approvedId);
+  const hasInput=Boolean(p.brief.trim()||prdInput(p,{includeEvidence:false}).prdPages.length);
+  const native=nativeProgress?.id===p.id?nativeProgress:null;
+  const openReview=()=>openNativeEditor({review:true});
+  let stage,message,label,action;
+  if(flow.running||flow.failed||flow.partial){
+    stage=flow.stage||'生成任务';
+    message=(flow.running?(p.task?.pausedAt?'已暂停。':'正在处理。'):flow.partial?'部分完成。':'任务未完成。')+' '+flow.message.trim();
+    label=flow.actionLabel||'查看任务进度';
+    action=flow.action||(()=>{
+      $('flow-details').open=true;
+      $('flow-details').querySelector('summary').focus();
+    });
+  }else if(hasInput&&!currentPrd(p)&&(!p.html||p.prd||pages.length)){
+    stage=p.prd?'需求文档待确认':'需求已填写';
+    message='确认 PRD 后可继续设计或开发。';
+    label=p.prd?'查看 PRD':'起草 PRD';
+    action=()=>openPrd(p,{auto:!p.prd});
+  }else if(pages.some(page=>page.versions.length&&!page.approvedId)){
+    stage='页面定稿';
+    message='还有 '+pages.filter(page=>page.versions.length&&!page.approvedId).length+' 个页面待定稿。';
+    label='查看页面规划';action=()=>openPagePlan(p);
+  }else if(approved.some(page=>native?.versions?.['plan-'+page.id]!==page.approvedId)){
+    const next=approved.find(page=>native?.versions?.['plan-'+page.id]!==page.approvedId);
+    stage='定稿已就绪';message='接下来检查并还原「'+next.name+'」。';
+    label='检查并还原';action=()=>openNativeEditor({focusPage:'plan-'+next.id});
+  }else if(native?.items&&(!hasInput||native.itemIds?.join('|')===p.prd?.items?.map(item=>item.id).join('|'))){
+    if(native.unmapped||native.missing||native.referencePending){
+      stage='安卓开发';
+      message=[native.unmapped&&native.unmapped+' 条需求待关联页面',native.missing&&native.missing+' 条需求对应的安卓页面待还原',native.referencePending&&'首页参考图待还原'].filter(Boolean).join('，')+'。';
+      label='继续安卓开发';action=openDevelopment;
+    }else if(native.remaining){
+      stage='需求验收';message='还有 '+native.remaining+' / '+native.items+' 条需求待通过验收。';
+      label='打开 PRD 验收';action=openReview;
+    }else{
+      stage=native.delivered?'已验收 APK 已生成':'需求已验收';
+      message=native.delivered?'当前版本可在安卓工作区下载。':'全部需求已通过，可以生成交付 APK。';
+      label=native.delivered?'打开安卓工作区':'前往交付';action=native.delivered?openDevelopment:openReview;
     }
-    note.append(document.createTextNode(message));
+  }else if(native?.referencePending||reviewedEffect(p)){
+    stage=native?.referencePending?'参考图待还原':'高保真已定稿';
+    message=native?.referencePending?'接下来检查图层和素材，再开始还原。':'接下来可进入安卓工作区继续开发。';
+    label=native?.referencePending?'检查并还原':'进入安卓开发';
+    action=native?.referencePending?()=>openNativeEditor({prepareGeneration:true}):openDevelopment;
+  }else if(p.html&&(!(selectedReference(p)||lucasFramework(p))||completedReplica(p))){
+    stage='网页预览可运行';message='可以试用当前页面，也可从安卓工作区继续开发。';
+    label=view==='preview'&&outputMode(p)==='page'?'进入安卓开发':'查看可运行页面';
+    action=view==='preview'&&outputMode(p)==='page'?openDevelopment:()=>choosePreview('page');
+  }else if(flow.action){
+    stage=flow.stage||'方案与定稿';message=flow.message;
+    label=flow.actionLabel;action=flow.action;
+  }else if(hasInput){
+    stage='需求文档已确认';message='接下来可生成框架，或导入已有设计稿。';
+    label='生成方案';action=launchWireframe;
+  }else{
+    stage='项目待启动';message='填写项目需求，或导入已有设计稿。';
+    label='查看需求入口';action=()=>{setView('brief');$('brief').focus();};
   }
+  $('project-stage').textContent=stage;
+  $('project-sub').textContent=message;
   const button=$('flow-action');
-  button.hidden=!action;
-  button.textContent=actionLabel;
+  button.hidden=false;
+  button.textContent=label;
   button.onclick=action;
 }
 
@@ -3301,6 +3738,9 @@ function openFigmaImport(){
   const stop=listAction('停止导入',stopAll);
   stop.hidden=true;
   // 允许并行发起多个请求（并行导入多张画板）；quiet=true 时不改状态文字，由调用方统一显示进度。
+  // 只有连续 5 分钟收不到任何进度/心跳事件才中止；后端处理大画板时每 4 秒发心跳，
+  // 慢但在正常工作的导入不会被误判为超时而白做。
+  const IDLE_TIMEOUT=300000;
   async function figmaRequest(path,input,{quiet=false,onPhase=null}={}){
     const controller=new AbortController();activeControllers.add(controller);stop.hidden=false;
     const started=Date.now(),previous=status.textContent;let phase='正在连接服务';
@@ -3308,7 +3748,7 @@ function openFigmaImport(){
       const seconds=Math.floor((Date.now()-started)/1000);
       status.textContent=previous+' · '+phase+' · 已用 '+seconds+' 秒';
     },1000);
-    let deadline;const refreshDeadline=()=>{clearTimeout(deadline);deadline=setTimeout(()=>controller.abort('timeout'),120000);};refreshDeadline();
+    let deadline;const refreshDeadline=()=>{clearTimeout(deadline);deadline=setTimeout(()=>controller.abort('timeout'),IDLE_TIMEOUT);};refreshDeadline();
     try{
       const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Workbench-Session':token},body:JSON.stringify(input),signal:controller.signal});
       if(response.ok&&response.headers.get('content-type')?.includes('application/x-ndjson')){
@@ -3317,6 +3757,7 @@ function openFigmaImport(){
           if(!line.trim())return;
           const event=JSON.parse(line);
           if(event.type==='error')throw new Error(event.error);
+          if(event.type==='heartbeat'){refreshDeadline();return;}
           if(event.type==='progress'){phase=event.message;if(onPhase)onPhase(event.message);if(!quiet)status.textContent=previous+' · '+phase;refreshDeadline();}
           if(event.type==='result')result=event.value;
         }
@@ -3329,7 +3770,7 @@ function openFigmaImport(){
       if(!response.ok)throw new Error(value.error||'Figma 请求失败，请重试。');
       return value;
     }catch(error){
-      if(controller.signal.aborted)throw new Error(controller.signal.reason==='timeout'?'本次导入已超时，可以重试。':'导入已停止。');
+      if(controller.signal.aborted)throw new Error(controller.signal.reason==='timeout'?'等待导入服务超过 '+Math.round(IDLE_TIMEOUT/1000)+' 秒没有任何响应，已中止，可以重试。':'导入已停止。');
       if(error instanceof TypeError&&/fetch|load/i.test(error.message||''))throw new Error('本地工作台服务已断开（可能是导入数据量过大导致服务退出）。请重新运行「启动工作台.command」并刷新页面后再导入。');
       throw error;
     }finally{clearInterval(timer);clearTimeout(deadline);activeControllers.delete(controller);if(!activeControllers.size)stop.hidden=true;}
@@ -3429,13 +3870,9 @@ function openFigmaImport(){
         };
         const timer=setInterval(updateImportStatus,1000);
         try{
-          // 少量画板才合并预取；画板多时由每个导入任务各自读取节点，内存占用更小、也不会白等。
-          if(selected.length<=8){
-            status.textContent='正在读取 '+selected.length+' 张画板的图层信息…';
-            try{await figmaRequest('/figma/prefetch',{url:link,token:credential,ids:selected.map(row=>row.frame.id)},{quiet:true});}
-            catch(error){if(stopRequested)throw new Error('导入已停止。');}
-          }
-          // 同时导入 2 张画板：每张画板内部已经并行下载素材，2 张并行不会给 Figma 造成过大压力。
+          // 不再先阻塞等 prefetch：每个导入任务直接读取自己画板的图层并立即开始导出/下载，
+          // 少一轮串行等待，首张画板的进度也能更早出现。
+          // 同时导入 2 张画板：每张画板内部已经并行导出与下载素材，2 张并行不会给 Figma 造成过大压力。
           const CONCURRENCY=Math.min(2,selected.length);
           let nextIndex=0;
           const worker=async()=>{
@@ -3473,7 +3910,8 @@ function openFigmaImport(){
           // 全部导入完成后统一保存一次，不再每张画板都存整个项目。
           if(complete>0){save();await saveQueue;}
           if(failures.length){
-            status.textContent='已导入 '+complete+' 张，'+failures.length+' 张失败：'+failures[0].error.message+' 已导入的页面可直接点「审阅已导入页面」进入开发；失败画板保持勾选，可再点「导入勾选画板」重试。';
+            const reasons=[...new Set(failures.map(item=>item.error.message))];
+            status.textContent='已导入 '+complete+' 张，'+failures.length+' 张失败：'+reasons.slice(0,2).join('；')+(reasons.length>2?' 等':'')+'。已导入的页面可直接点「审阅已导入页面」进入开发；失败画板保持勾选，可再点「导入勾选画板」重试。';
             if(complete>0)showReview();
           }else{
             status.textContent='已导入 '+complete+' 张画板，可用 AI 起草 PRD，再逐页审阅和定稿。';
@@ -3816,9 +4254,9 @@ function render(){
   }
   if(view==='prd'&&$('prd-stage').dataset.project!==p.id){openPrd(p);return;}
   renderEngine();
+  refreshNativeProgress(p);
   renderFlow(p);
   $('project-title').textContent=p.title||'未命名项目';
-  $('project-sub').textContent=p.pending?'正在处理，请稍候…':completedReplica(p)||p.html?'页面已可运行，进入开发可边改边预览。':!p.brief.trim()&&!lucasFramework(p)?'先写清需求，或上传一张已有效果图。':!lucasFramework(p)&&!p.selected&&!p.designs.length?'需求已保存，下一步生成 Lucas 三套方案。':!reviewedEffect(p)&&!matchingEffects(p).length?'框架已就绪，下一步生成高保真效果图。':!reviewedEffect(p)?'效果图已生成，确认一张作为开发参考。':'定稿完成，可以生成可运行页面或进入开发。';
   all('[data-panel]').forEach(panel=>panel.hidden=panel.dataset.panel!==view);
   all('.tab').forEach(button=>button.setAttribute('aria-pressed',button.dataset.view===view));
   $('develop-tab').setAttribute('aria-disabled','false');
@@ -4161,7 +4599,7 @@ function wire(){
   $('prepare-native').onclick=()=>{const p=select(),effect=p&&reviewedEffect(p);if(effect)openDevelopmentPreparation(p,effect);};
   $('open-development').onclick=openNativeEditor;
   $('effect-version').onchange=event=>{const p=select();p.viewEffectId=event.target.value;save();renderOutput(p);renderTaskIndicators();};
-  $('effect-instruction').oninput=event=>{select().effectInstruction=event.target.value;save();};
+  $('effect-instruction').oninput=event=>{select().effectInstruction=event.target.value;queueWorkInputSave();};
   $('canvas-size').onchange=event=>{
     const p=select();
     p.canvasSize=event.target.value;
@@ -4170,8 +4608,25 @@ function wire(){
     updateStatus('手机画布已设为 '+displaySize(canvasSize(p))+' px。');
   };
   new ResizeObserver(fitCanvas).observe($('canvas'));
-  $('title-input').oninput=event=>{select().title=event.target.value;save();render();};
-  $('brief').oninput=event=>{select().brief=event.target.value;save();render();};
+  for(const id of ['title-input','brief','effect-instruction'])$(id).addEventListener('blur',flushWorkInputSave);
+  $('title-input').oninput=event=>{
+    const project=select();
+    project.title=event.target.value;
+    queueWorkInputSave();
+    $('project-title').textContent=project.title||'未命名项目';
+    renderProjects();
+    renderFlow(project);
+    document.querySelector('.step[data-view="prd"]').dataset.done=Boolean(currentPrd(project));
+  };
+  $('brief').oninput=event=>{
+    const project=select();
+    project.brief=event.target.value;
+    queueWorkInputSave();
+    renderFlow(project);
+    document.querySelector('.step[data-view="brief"]').dataset.done=Boolean(project.brief.trim()||
+      project.pagePlan?.pages.some(page=>page.versions.some(version=>version.figma)));
+    document.querySelector('.step[data-view="prd"]').dataset.done=Boolean(currentPrd(project));
+  };
   $('organize').onclick=()=>organizeProjects();
   $('new-folder').onclick=()=>nameEditor('新建文件夹','',name=>{
     newFolder(name);updateOrganization('文件夹已创建。');
@@ -4242,18 +4697,37 @@ function wire(){
     choosePreview('page');updateStatus('源码已应用，可以在画布里试用。');
   };
   $('export').onclick=()=>{const p=select();download(p.html,filename(p)+'.html','text/html;charset=utf-8');};
-  $('backup').onclick=()=>{const p=select(),plan=p.pagePlan;download(JSON.stringify({...p,pending:null,task:null,pageIconTarget:undefined,pagePlan:plan?{style:plan.style,pages:plan.pages}:undefined},null,2),filename(p)+'.vibe.json','application/json');};
+  $('backup').onclick=async()=>{
+    const p=select(),plan=p.pagePlan;
+    const snapshot=structuredClone({...p,pending:null,task:null,pageIconTarget:undefined,pagePlan:plan?{style:plan.style,pages:plan.pages}:undefined});
+    const button=$('backup');button.disabled=true;
+    try{
+      let android=null;
+      try{android=await api('/android/api/projects/'+p.id+'/backup');}
+      catch(error){if(error.status!==404)throw error;}
+      download(JSON.stringify({format:'lucas-project-backup-v2',project:snapshot,android}),filename(snapshot)+'.vibe.json','application/json');
+      updateStatus(android?'已备份工作台资料与安卓工程。APK 可从恢复的工程重新生成。':'已备份工作台资料。此项目还没有安卓工程。');
+    }catch(error){
+      download(JSON.stringify({format:'lucas-project-backup-v2',project:snapshot,android:null}),filename(snapshot)+'-工作台资料.vibe.json','application/json');
+      updateStatus('已保存工作台资料，安卓工程备份未完成：'+error.message,true);
+    }finally{button.disabled=!select();}
+  };
   $('restore').onchange=async event=>{
     const file=event.target.files[0];event.target.value='';if(!file)return;
     try{
-      const raw=JSON.parse(await file.text());
+      const envelope=JSON.parse(await file.text());
+      const bundle=envelope?.format==='lucas-project-backup-v2'?envelope:null;
+      const raw=bundle?bundle.project:envelope;
       if(typeof raw.title!=='string'||typeof raw.html!=='string'||typeof raw.brief!=='string'||!Array.isArray(raw.designs)||!Array.isArray(raw.history))throw new Error('项目备份格式有误。');
       const p=createProject(raw.title,raw.brief,raw.html);
       p.canvasSize=canvasSize(raw);
       if(raw.pagePlan)p.pagePlan=restorePagePlan(raw.pagePlan);
       if(typeof raw.prd?.markdown==='string'&&raw.prd.markdown.length<=24000)p.prd={markdown:raw.prd.markdown,source:'',confirmedAt:null,items:(Array.isArray(raw.prd.items)?raw.prd.items:[]).filter(item=>item&&typeof item.id==='string').slice(0,120).map(item=>({
         id:item.id.slice(0,80),title:String(item.title||'').slice(0,120),page:String(item.page||'').slice(0,80),pageId:typeof item.pageId==='string'?item.pageId.slice(0,80):null,
-        action:String(item.action||'').slice(0,600),expected:String(item.expected||'').slice(0,600)
+        action:String(item.action||'').slice(0,600),expected:String(item.expected||'').slice(0,600),
+        ...Object.fromEntries(['control','implementation','designVersion'].filter(key=>typeof item[key]==='string').map(key=>[key,item[key].slice(0,1200)])),
+        ...Object.fromEntries(['businessRules','dataKeys','nodeIds','dependencies'].filter(key=>Array.isArray(item[key])).map(key=>[key,item[key].filter(value=>typeof value==='string').slice(0,30).map(value=>value.slice(0,300))])),
+        ...(item.acceptance&&typeof item.acceptance==='object'?{acceptance:{method:['manual','auto','either'].includes(item.acceptance.method)?item.acceptance.method:'either',steps:Array.isArray(item.acceptance.steps)?item.acceptance.steps.filter(step=>typeof step==='string').slice(0,20).map(step=>step.slice(0,300)):[]}}:{})
       }))};
       p.designs=raw.designs.filter(item=>typeof item.id==='string'&&typeof item.name==='string'&&typeof item.src==='string'&&/^data:image\/(png|jpeg|webp);base64,/.test(item.src));
       p.selected=p.designs.some(i=>i.id===raw.selected)?raw.selected:null;
@@ -4286,7 +4760,14 @@ function wire(){
       if(draft?.brief===p.brief&&draft.canvasSize===p.canvasSize&&reviewVariants.every(key=>typeof draft[key]==='string'&&draft[key].trim())&&!hasTestLucasPrompts(draft))p.wireframeDraftPlan=draft;
       p.history=raw.history.filter(i=>typeof i.label==='string'&&typeof i.html==='string').slice(-16);
       if(Number.isSafeInteger(raw.version)&&raw.version>0)p.version=raw.version;
-      state.projects.push(p);state.active=p.id;save();setView(p.html?'preview':'brief');updateStatus('项目备份已恢复。');
+      const currentSource=prdSource(prdInput(p,{includeEvidence:false}));
+      if(p.prd&&raw.prd.source===currentSource&&Number.isFinite(raw.prd.confirmedAt)){
+        p.prd.source=currentSource;p.prd.confirmedAt=raw.prd.confirmedAt;
+      }
+      if(bundle?.android)await api('/android/api/projects/'+p.id+'/backup',bundle.android);
+      state.projects.push(p);state.active=p.id;save();setView(p.html?'preview':'brief');
+      await saveQueue;
+      updateStatus(bundle?.android?'已恢复工作台资料和安卓工程。':'已恢复工作台资料。');
     }catch(e){updateStatus(e.message,true);}
   };
 }
@@ -4316,6 +4797,9 @@ window.addEventListener('beforeunload',()=>{flushPrdDraft();});
   state.folders ||= [];
   state.trash ||= [];
   state.lucasPresets ||= [];
+  workspaceVersion=state._workspaceVersion||0;
+  delete state._workspaceVersion;
+  workspaceBase=structuredClone(state);
   loadProviders();
   if(!select())state.active=state.projects[0]?.id||null;
   for(const project of state.projects){

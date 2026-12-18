@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createFigmaImporter, downloadWithCurl} from '../lib/figma-import.mjs';
+import {createFigmaImporter, downloadWithCurl, downloadManyWithCurl} from '../lib/figma-import.mjs';
 import http from 'node:http';
 const box={x:0,y:0,width:393,height:812};
-const frame={id:'1:1',type:'FRAME',name:'首页',layoutMode:'VERTICAL',absoluteBoundingBox:box,children:[{id:'1:2',name:'图标',type:'VECTOR',absoluteBoundingBox:{...box,width:24,height:24}},{id:'1:3',type:'TEXT',characters:'首页',style:{fontSize:20},absoluteBoundingBox:box}]};
+const frame={id:'1:1',type:'FRAME',name:'首页',layoutMode:'VERTICAL',fills:[{type:'SOLID',color:{r:1,g:1,b:1}}],absoluteBoundingBox:box,children:[{id:'1:2',name:'图标',type:'VECTOR',absoluteBoundingBox:{...box,width:24,height:24}},{id:'1:3',type:'TEXT',characters:'首页',style:{fontSize:20},absoluteBoundingBox:box}]};
 const png=Buffer.from([137,80,78,71,13,10,26,10,0]);
 const input={url:'https://www.figma.com/design/test/file',id:'1:1',token:'test-only'};
 test('批量导出，保留图标、字号和对照图，并发送实际进度',async()=>{
@@ -15,14 +15,47 @@ test('批量导出，保留图标、字号和对照图，并发送实际进度',
   assert.equal(options.redirect,'manual');return new Response(png);
  });
  const result=await importer.layers(input,{progress:message=>progress.push(message)});
- assert.equal(exports.length,1);
- assert.match(decodeURIComponent(exports[0]),/ids=1:2,1:1/);
+ assert.equal(exports.length,2,'根画板参考图和图层素材分两次请求');
+ const rootExport=exports.find(url=>decodeURIComponent(url).includes('ids=1:1'));
+ const assetExport=exports.find(url=>decodeURIComponent(url).includes('ids=1:2'));
+ assert.ok(rootExport&&assetExport);
+ assert.match(rootExport,/format=jpg/);assert.match(rootExport,/scale=0\.5/);
+ assert.doesNotMatch(decodeURIComponent(assetExport),/1:1/,'根画板不再混在图层批量导出里');
  assert.equal(result.native.assets.length,1);
  assert.equal(result.native.root.children[0].type,'Image');
  assert.match(result.native.root.children[0].props.src,/data:image\/png;base64,/);
  assert.equal(result.native.root.children[1].props.fontSize,20);
  assert.match(result.src,/data:image\/png;base64,/);
  assert.ok(progress.some(p=>p.includes('已下载素材 2/2')));
+});
+
+test('根画板参考图按半尺寸 JPEG 导出，透明画板保留 PNG',async()=>{
+ const solid={...frame,fills:[{type:'SOLID',color:{r:1,g:1,b:1}}],children:[{id:'7:2',type:'VECTOR',name:'装饰',absoluteBoundingBox:{x:0,y:0,width:10,height:10}}]};
+ const jpg=Buffer.from([0xff,0xd8,0xff,0xe0,1,2,3]);
+ let rootUrl='';
+ const importer=createFigmaImporter(async url=>{
+  url=String(url);
+  if(url.includes('/nodes?'))return Response.json({version:'r1',nodes:{'1:1':{document:solid}}});
+  if(url.includes('/images/')){
+   if(url.includes('format=jpg')){rootUrl=url;return Response.json({images:{'1:1':'https://s3.amazonaws.com/frame.jpg','7:2':'https://s3.amazonaws.com/vec.png'}});}
+   return Response.json({images:{'7:2':'https://s3.amazonaws.com/vec.png'}});
+  }
+  return new Response(url.includes('frame.jpg')?jpg:png);
+ });
+ const result=await importer.layers(input);
+ assert.match(rootUrl,/format=jpg/);assert.match(rootUrl,/scale=0\.5/);
+ assert.match(result.src,/^data:image\/jpeg;base64,/);
+ const transparent={...frame,id:'1:9',fills:[],children:[{id:'7:3',type:'VECTOR',name:'装饰',absoluteBoundingBox:{x:0,y:0,width:10,height:10}}]};
+ let transparentUrl='';
+ const importer2=createFigmaImporter(async url=>{
+  url=String(url);
+  if(url.includes('/nodes?'))return Response.json({version:'r2',nodes:{'1:9':{document:transparent}}});
+  if(url.includes('/images/')){if(decodeURIComponent(url).includes('ids=1:9'))transparentUrl=url;return Response.json({images:{'1:9':'https://s3.amazonaws.com/clear.png','7:3':'https://s3.amazonaws.com/vec.png'}});}
+  return new Response(png);
+ });
+ const clear=await importer2.layers({...input,id:'1:9'});
+ assert.match(transparentUrl,/format=png/);assert.match(transparentUrl,/scale=0\.5/);
+ assert.match(clear.src,/^data:image\/png;base64,/);
 });
 test('Figma 拒绝导出时明确失败',async()=>{
  const importer=createFigmaImporter(async url=>String(url).includes('/nodes?')?Response.json({nodes:{'1:1':{document:frame}}}):new Response('',{status:403}));
@@ -126,14 +159,16 @@ test('批量导出里个别节点返回空时单独重试，不中断整张画�
   url=String(url);
   if(url.includes('/nodes?'))return Response.json({nodes:{'1:1':{document:frame}}});
   if(url.includes('/images/')){
+   if(url.includes('format=jpg'))return Response.json({images:{'1:1':'https://s3.amazonaws.com/frame.jpg'}});
    imageRequests.push(decodeURIComponent(url));
-   if(imageRequests.length===1)return Response.json({images:{'1:1':'https://s3.amazonaws.com/frame.png','1:2':null},err:'Render timeout'});
+   if(imageRequests.length===1)return Response.json({images:{'1:2':null},err:'Render timeout'});
    return Response.json({images:{'1:2':'https://s3.amazonaws.com/icon.png'}});
   }
   assert.equal(options.redirect,'manual');return new Response(png);
  });
  const result=await importer.layers(input);
- assert.equal(imageRequests.length,2);
+ assert.equal(imageRequests.length,2,'图层素材第一次返回空、重试后再取回');
+ assert.match(imageRequests[0],/ids=1:2/);
  assert.match(imageRequests[1],/ids=1:2/);
  assert.equal(result.native.assets.length,1);
  assert.equal(result.native.root.children[0].props.src.startsWith('data:image/png;base64,'),true);
@@ -157,10 +192,12 @@ test('个别图层彻底无法导出时留空占位并给出提示，根画板�
  await assert.rejects(badRoot.layers(input),/无法导出这张画板/);
 });
 
-test('curl 下载通道能下载 PNG 并拒绝非 PNG',async()=>{
+test('curl 下载通道能下载 PNG/JPEG 并拒绝非图片',async()=>{
  const pngBody=Buffer.concat([png,Buffer.alloc(2048,7)]);
+ const jpgBody=Buffer.from([0xff,0xd8,0xff,0xe0,1,2,3,4,5]);
  const server=http.createServer((req,res)=>{
   if(req.url==='/ok.png'){res.writeHead(200,{'Content-Type':'image/png'});res.end(pngBody);}
+  else if(req.url==='/ok.jpg'){res.writeHead(200,{'Content-Type':'image/jpeg'});res.end(jpgBody);}
   else{res.writeHead(200);res.end('not an image');}
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -169,9 +206,34 @@ test('curl 下载通道能下载 PNG 并拒绝非 PNG',async()=>{
   const ok=await downloadWithCurl(base+'/ok.png');
   assert.match(ok.src,/^data:image\/png;base64,/);
   assert.equal(Buffer.from(ok.src.split(',')[1],'base64').length,pngBody.length);
-  await assert.rejects(downloadWithCurl(base+'/bad.png'),/不是 PNG/);
+  const jpg=await downloadWithCurl(base+'/ok.jpg');
+  assert.match(jpg.src,/^data:image\/jpeg;base64,/);
+  await assert.rejects(downloadWithCurl(base+'/bad.png'),/不是 PNG 或 JPEG/);
  }finally{await new Promise(r=>server.close(r));}
 });
+
+test('curl 批量下载：同一进程并行多张素材，逐项返回成功和失败原因',async()=>{
+ const pngBody=Buffer.concat([png,Buffer.alloc(1024,3)]);
+ const server=http.createServer((req,res)=>{
+  if(req.url==='/a.png'||req.url==='/b.png'){res.writeHead(200,{'Content-Type':'image/png'});res.end(pngBody);}
+  else if(req.url==='/bad.png'){res.writeHead(200);res.end('not an image');}
+  else{res.writeHead(404);res.end('missing');}
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const base='http://127.0.0.1:'+server.address().port;
+ try{
+  const done=[];
+  const items=[{id:'a',url:base+'/a.png'},{id:'b',url:base+'/b.png'},{id:'c',url:base+'/missing.png'},{id:'d',url:base+'/bad.png'}];
+  const results=await downloadManyWithCurl(items,{concurrency:4,onDone:(item,outcome)=>done.push([item.id,Boolean(outcome.src)])});
+  assert.match(results.get('a').src,/^data:image\/png;base64,/);
+  assert.match(results.get('b').src,/^data:image\/png;base64,/);
+  assert.match(results.get('c').error,/下载图片失败（404）/);
+  assert.equal(results.get('c').transient,false);
+  assert.match(results.get('d').error,/不是 PNG 或 JPEG/);
+  assert.equal(resultCount(done),4);
+ }finally{await new Promise(r=>server.close(r));}
+});
+function resultCount(list){return list.length;}
 
 test('编组视觉素材整组导出一张图，含可编辑文字的组保留文字并只合成其视觉子组',async()=>{
  const {figmaNative}=await import('../lib/figma-native.mjs');
@@ -268,10 +330,10 @@ test('prefetch 一次取回节点信息，同版本重复导入直接命中缓�
  await importer.prefetch({url:input.url,ids:['1:1'],token:'t'});
  const first=await importer.layers(input);
  assert.equal(nodeCalls,1);
- assert.equal(imageCalls,1);
+ assert.equal(imageCalls,2,'根图参考图 + 图层素材各一次');
  const second=await importer.layers(input);
  assert.equal(nodeCalls,1);
- assert.equal(imageCalls,1);
+ assert.equal(imageCalls,2);
  assert.equal(downloadCalls,2);
  assert.match(second.src,/base64/);
  assert.equal(first.native.assets.length,1);
@@ -295,13 +357,14 @@ test('预览过的画板导入时复用预览图，不再重复导出根画板',
  assert.equal(imageCalls.length,2);
 });
 
-test('批量导出每批最多 40 个节点，缺失节点合并成批重试',async()=>{
+test('批量导出每批 24 个节点、最多 2 批并行，缺失节点按小批重试',async()=>{
  const many={...frame,layoutMode:'NONE',children:Array.from({length:44},(_,i)=>({id:'9:'+i,type:'VECTOR',name:'v'+i,absoluteBoundingBox:{x:0,y:0,width:10,height:10}}))};
  const batches=[];let retried=false;
  const importer=createFigmaImporter(async(url)=>{
   url=String(url);
   if(url.includes('/nodes?'))return Response.json({version:'v3',nodes:{'1:1':{document:many}}});
   if(url.includes('/images/')){
+   if(url.includes('format=jpg'))return Response.json({images:{'1:1':'https://s3.amazonaws.com/frame.jpg'}});
    const ids=new URL(url).searchParams.get('ids').split(',');
    batches.push(ids);
    const images={};
@@ -315,9 +378,67 @@ test('批量导出每批最多 40 个节点，缺失节点合并成批重试',as
   return new Response(png);
  });
  const result=await importer.layers(input);
- assert.deepEqual(batches.map(b=>b.length),[40,2,5]);
- assert.deepEqual(batches[1].slice().sort(),['9:3','9:7']);
+ const initial=batches.filter(b=>b.length>8).map(b=>b.length).sort((a,b)=>b-a);
+ assert.deepEqual(initial,[24,20],'44 个需要导出的子节点拆成 24+20 两批（根画板参考图单独导出，不占批次）');
+ assert.equal(batches.some(b=>b.includes('1:1')),false,'图层批次不再包含根画板');
+ assert.equal(batches.filter(b=>b.length>8).length,2);
+ const retryBatch=batches.find(b=>b.length===2);
+ assert.ok(retryBatch,'缺失的 2 个节点合并成一批重试');
+ assert.deepEqual(retryBatch.slice().sort(),['9:3','9:7']);
  assert.equal(result.native.assets.length,44);
+});
+
+test('单个素材下载失败只留空占位，不让整张画板导入失败',async()=>{
+ let iconFetches=0;
+ const importer=createFigmaImporter(async(url,options)=>{
+  url=String(url);
+  if(url.includes('/nodes?'))return Response.json({version:'v4',nodes:{'1:1':{document:frame}}});
+  if(url.includes('/images/'))return Response.json({images:{'1:1':'https://s3.amazonaws.com/frame.png','1:2':'https://s3.amazonaws.com/icon.png'}});
+  if(url.includes('icon.png')){
+   iconFetches++;
+   const error=new TypeError('fetch failed');error.cause={code:'ECONNRESET'};throw error;
+  }
+  assert.equal(options.redirect,'manual');return new Response(png);
+ });
+ const result=await importer.layers(input);
+ assert.equal(iconFetches,3,'素材下载仍按原有策略重试');
+ assert.match(result.src,/^data:image\/png;base64,/);
+ const icon=result.native.root.children[0];
+ assert.equal(icon.type,'Spacer','下载失败的非根图层留空占位');
+ assert.equal(icon.props.width,24);
+ assert.equal(icon.props.height,24);
+ assert.match(result.native.warnings.join(' '),/无法从 Figma 导出.*留空占位/);
+});
+
+test('部分导出批次失败不拖垮整张画板，主图失败才报错且可重试',async()=>{
+ const many={...frame,layoutMode:'NONE',children:Array.from({length:40},(_,i)=>({id:'8:'+i,type:'VECTOR',name:'v'+i,absoluteBoundingBox:{x:0,y:0,width:10,height:10}}))};
+ const importer=createFigmaImporter(async(url,options)=>{
+  url=String(url);
+  if(url.includes('/nodes?'))return Response.json({version:'v5',nodes:{'1:1':{document:many}}});
+  if(url.includes('/images/')){
+   const ids=new URL(url).searchParams.get('ids').split(',');
+   // 含 8:30 的请求持续返回 500（模拟个别素材导致整批超时/失败），其它请求正常
+   if(ids.includes('8:30'))return new Response('',{status:500});
+   const images={};
+   for(const id of ids)images[id]='https://s3.amazonaws.com/'+id.replace(':','_')+'.png';
+   return Response.json({images});
+  }
+  assert.equal(options.redirect,'manual');return new Response(png);
+ });
+ const result=await importer.layers(input);
+ assert.match(result.src,/^data:image\/png;base64,/);
+ assert.equal(result.native.assets.length,32,'第一批 24 个与第二批中可导出的 8 个节点正常导入');
+ assert.equal(result.native.root.children.filter(n=>n.type==='Spacer').length,8,'含 8:30 的重试组留空占位');
+ assert.match(result.native.warnings.join(' '),/留空占位/);
+ // 主图下载失败时整张画板才失败，且提示可重试
+ const failingRoot=createFigmaImporter(async(url,options)=>{
+  url=String(url);
+  if(url.includes('/nodes?'))return Response.json({version:'v6',nodes:{'1:1':{document:frame}}});
+  if(url.includes('/images/'))return Response.json({images:{'1:1':'https://s3.amazonaws.com/frame.png','1:2':'https://s3.amazonaws.com/icon.png'}});
+  if(url.includes('frame.png')){const error=new TypeError('fetch failed');error.cause={code:'ECONNRESET'};throw error;}
+  return new Response(png);
+ });
+ await assert.rejects(failingRoot.layers(input),/画板主图下载失败.*直接重试/);
 });
 
 test('prefetch 分小批取回画板节点，避免一次响应过大撑爆内存',async()=>{
@@ -348,4 +469,36 @@ test('prefetch 分小批取回画板节点，避免一次响应过大撑爆内�
  await importer2.prefetch({url:input.url,ids:['1:1'],token:'t'});
  await importer2.layers(input);
  assert.equal(nodeCalls,1);
+});
+
+
+test('边导出边下载：第一批素材开始下载时不等第二批导出结束',async()=>{
+ const many={...frame,id:'10:1',layoutMode:'NONE',fills:[{type:'SOLID',color:{r:1,g:1,b:1}}],children:Array.from({length:26},(_,i)=>({id:'10:'+(i+10),type:'VECTOR',name:'v'+i,absoluteBoundingBox:{x:0,y:0,width:10,height:10}}))};
+ const events=[];
+ let assetBatches=0,releaseBatch2;
+ const gate=new Promise(resolve=>{releaseBatch2=resolve;});
+ let batch2Done=false,released=false;
+ const importer=createFigmaImporter(async url=>{
+  url=String(url);
+  if(url.includes('/nodes?'))return Response.json({version:'p1',nodes:{'10:1':{document:many}}});
+  if(url.includes('/images/')){
+   if(url.includes('format=jpg'))return Response.json({images:{'10:1':'https://s3.amazonaws.com/frame.jpg'}});
+   const ids=new URL(url).searchParams.get('ids').split(',');
+   assetBatches++;
+   if(assetBatches===1){events.push('batch1-exported');const images={};for(const id of ids)images[id]='https://s3.amazonaws.com/asset-'+id.replace(':','_')+'.png';return Response.json({images});}
+   events.push('batch2-start');
+   await gate;
+   batch2Done=true;events.push('batch2-done');
+   const images={};for(const id of ids)images[id]='https://s3.amazonaws.com/asset-'+id.replace(':','_')+'.png';
+   return Response.json({images});
+  }
+  events.push('download-start');
+  if(!released){released=true;releaseBatch2();}
+  return new Response(png);
+ });
+ const result=await importer.layers({...input,id:'10:1'});
+ assert.equal(result.native.assets.length,26);
+ assert.equal(result.native.warnings.length,0);
+ assert.ok(events.indexOf('batch2-start')<events.indexOf('download-start'),'第二批还在导出时第一批已开始下载');
+ assert.ok(events.indexOf('download-start')<events.indexOf('batch2-done'),'下载与下一批导出并行，而不是全部导出完才开始下载');
 });
