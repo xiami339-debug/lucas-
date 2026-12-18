@@ -111,6 +111,8 @@ private fun exchange(url: String, body: String? = null): String {
  var parameter by remember { mutableStateOf("") }
  val pageHistory = remember { mutableStateListOf<Pair<String, String>>() }
  var revision by remember { mutableStateOf(-1) }
+ var assetsPage by remember { mutableStateOf("") }
+ var selection by remember { mutableStateOf("") }
  // 真正完成重组并绘制到屏幕上的页面与版本：截图服务只认这个回报，避免刚改完 page 状态但画面还没画出来就被截图。
  var renderedPage by remember { mutableStateOf("") }
  var renderedRevision by remember { mutableStateOf(-1) }
@@ -124,8 +126,8 @@ private fun exchange(url: String, body: String? = null): String {
  LaunchedEffect(endpoint) {
   if (endpoint.isNotEmpty()) while (isActive) {
    try {
-    val envelope = withContext(Dispatchers.IO) { JSONObject(exchange(endpoint + "&revision=" + revision)) }
-    if (envelope.optInt("revision") != revision) {
+    val envelope = withContext(Dispatchers.IO) { JSONObject(exchange(endpoint + "&revision=" + revision + "&page=" + java.net.URLEncoder.encode(page, "UTF-8") + "&assetsPage=" + java.net.URLEncoder.encode(assetsPage, "UTF-8") + "&selection=" + selection)) }
+    if (!envelope.optBoolean("unchanged", false)) {
      val next = envelope.getJSONObject("document")
      val target = next.optString("activePage")
      if (page != target) {
@@ -134,7 +136,7 @@ private fun exchange(url: String, body: String? = null): String {
       parameter = ""
      }
      page = target
-     doc = next; revision = envelope.optInt("revision")
+     doc = next; revision = envelope.optInt("revision"); assetsPage = target; selection = envelope.optString("selection")
     }
     val report = JSONObject().put("revision", revision).put("page", page)
      .put("renderedRevision", renderedRevision).put("renderedPage", renderedPage)

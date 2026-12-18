@@ -204,7 +204,7 @@ test('规范坐标语义：FRAME 子节点相对容器，GROUP/BOOLEAN 共用所
   near(note.props.y, 0);
 });
 
-test('规范画板匹配：归一化全名、同名变体取节点最多、核心名兜底', () => {
+test('规范画板匹配：按 ID 选择同名画板、歧义阻止、唯一名称兼容', () => {
   const variantSmall = { id: '1', name: '018_指尖光环_等待加入', width: 1080, height: 2340, children: [{ id: 'x', type: 'RECTANGLE', fills: solid('#000000') }] };
   const variantBig = {
     id: '2', name: '018_指尖光环_等待加入', width: 1080, height: 2340,
@@ -213,8 +213,10 @@ test('规范画板匹配：归一化全名、同名变体取节点最多、核�
   const other = { id: '3', name: '001_转盘模式', width: 1080, height: 2340, children: [] };
   const spec = { screens: [other, variantSmall, variantBig] };
   assert.equal(effectiveNodeCount(variantBig), 3);
-  assert.equal(matchDesignSpecScreen(spec, '018_指尖光环_等待加入').id, '2');
-  assert.equal(matchDesignSpecScreen(spec, ' 018_指尖光环_等待加入 ').id, '2');
+  assert.equal(matchDesignSpecScreen(spec, '018_指尖光环_等待加入'), null);
+  assert.equal(matchDesignSpecScreen(spec,'改过名',{screenId:'2'}).id,'2');
+  assert.equal(matchDesignSpecScreen(spec,'001_转盘模式',{nodeId:'missing'}),null);
+  assert.equal(matchDesignSpecScreen(spec, ' 018_指尖光环_等待加入 '), null);
   assert.equal(matchDesignSpecScreen(spec, '001_转盘模式_1080×2340_切图净化版').id, '3');
   assert.equal(matchDesignSpecScreen(spec, '不存在的页面'), null);
   assert.equal(matchDesignSpecScreen(spec, ''), null);

@@ -1,3 +1,5 @@
+import { createDocumentAssets } from './lib/document-assets.mjs';
+import { validatePrd, validatePrdItems, prdAcceptance, prdReviewResults } from './lib/prd.mjs';
 import { readFile, writeFile, mkdir, rename, cp, stat, access, rm, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
@@ -181,6 +183,11 @@ export function validateDocument(input) {
  // 启动页和主页面标记都是可选的：不自动把第一页当成启动页，由用户明确设置。
  if(doc.entryPage!==undefined&&(typeof doc.entryPage!=='string'||!pages.has(doc.entryPage)))delete doc.entryPage;
  if(doc.homePage!==undefined&&(typeof doc.homePage!=='string'||!pages.has(doc.homePage)))delete doc.homePage;
+ if(typeof doc.prd==='string')doc.prd=doc.prd.slice(0,24000);else delete doc.prd;
+ if(doc.prdItems!==undefined){
+  doc.prd=validatePrd(doc.prd);
+  doc.prdItems=validatePrdItems(doc.prdItems,true);
+ }
  doc.name=String(doc.name||'我的安卓 App').slice(0,60);doc.brief=String(doc.brief||'').slice(0,12000);doc.tokens={background:hex.test(doc.tokens?.background)?doc.tokens.background:'#F5F4F8'};
  return doc;
 }
@@ -310,19 +317,21 @@ export function starterDocument(name='我的安卓 App',brief='') {
 }
 
 export function createNativeWorkbench({base,port,session,ai}) {
+ const assets=createDocumentAssets(join(base,'.workspace','native-assets'),session);
  const root=join(base,'.workspace','android'), sdk=join(homedir(),'Library/Android/sdk');
  const java=join(homedir(),'Library/Java/JavaVirtualMachines/microsoft-21.jdk/Contents/Home');
  const gradle=join(homedir(),'Library/Android/gradle/gradle-8.11.1/bin/gradle');
  const env={...process.env,JAVA_HOME:java,ANDROID_HOME:sdk,ANDROID_SDK_ROOT:sdk,PATH:java+'/bin:'+process.env.PATH};
  const projects=new Map(), children=new Set(); let closing=false, operation=null, currentProject=null, frame=null, frameAt=0, framePromise=null, emulatorTask=null;
  const serial='emulator-5580', avd='Vibe_Designer_API35';
- const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
- async function body(req){let chunks=[],size=0;for await(const chunk of req){size+=chunk.length;if(size>512*1024*1024)throw new Error('请求过大');chunks.push(chunk);}return JSON.parse(Buffer.concat(chunks).toString()||'{}');}
+ const json=(res,status,data)=>{if(res.assetReferences)data=assets.view(data);res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
+ async function body(req){let chunks=[],size=0;for await(const chunk of req){size+=chunk.length;if(size>512*1024*1024)throw new Error('请求过大');chunks.push(chunk);}return assets.hydrate(JSON.parse(Buffer.concat(chunks).toString()||'{}'));}
  function dir(id){if(!UUID.test(id))throw new Error('项目编号无效');return join(root,id);}
  // 多画板预览运行时状态（不落盘）：只服务「当前画板」的实时画面，串行队列避免截图重叠。
  // 全览里的其他画板缩略图由工作台用页面数据本地轻量绘制，不再切模拟器逐页补图。
  const newPreview=()=>({live:null,lastReport:null,chain:Promise.resolve()});
- async function load(id){if(projects.has(id))return projects.get(id);const data=JSON.parse(await readFile(join(dir(id),'project.json'),'utf8'));data.document=validateDocument(data.document);data.runtime=null;data.bounds=null;data.preview=newPreview();projects.set(id,data);return data;}
+ async function load(id){if(projects.has(id))return projects.get(id);const data=JSON.parse(await readFile(join(dir(id),'project.json'),'utf8'));data.document=validateDocument(assets.hydrate(data.document));
+ data.history=(data.history||[]).map(item=>({...item,document:assets.hydrate(item.document)}));data.runtime=null;data.bounds=null;data.preview=newPreview();projects.set(id,data);return data;}
  const HISTORY_MAX=30,HISTORY_BYTES=64*1024*1024,SNAPSHOT_SKIP_BYTES=24*1024*1024;
  function approximateDocumentBytes(doc){
   let total=0;
@@ -346,7 +355,17 @@ export function createNativeWorkbench({base,port,session,ai}) {
   }
   p.history=kept;
  }
- async function persist(p){await mkdir(dir(p.id),{recursive:true});const tmp=join(dir(p.id),'project.json.tmp');await writeFile(tmp,JSON.stringify({...p,bounds:undefined,runtime:undefined,preview:undefined}));await rename(tmp,join(dir(p.id),'project.json'));}
+ const projectWrites=new WeakMap();
+ async function persist(p){
+  const write=(projectWrites.get(p)||Promise.resolve()).catch(()=>{}).then(async()=>{
+   await mkdir(dir(p.id),{recursive:true});
+   const tmp=join(dir(p.id),'project.json.tmp');
+   await writeFile(tmp,JSON.stringify(await assets.pack({...p,bounds:undefined,runtime:undefined,preview:undefined})));
+   await rename(tmp,join(dir(p.id),'project.json'));
+  });
+  projectWrites.set(p,write);
+  return write;
+ }
  // 文档清洗：导入、预览、导出前统一执行；有变化时写入历史备份并提升 revision，保证预览与导出使用同一份清洗后的文档。
  async function ensureClean(p,label){
   const result=cleanDocument(p.document);
@@ -431,7 +450,7 @@ export function createNativeWorkbench({base,port,session,ai}) {
   await writeFile(join(app,'build.gradle.kts'),build);
   const label=snapshot.name.replace(/[<>&"']/g,'').slice(0,50)||'我的 App';
   await writeFile(join(app,'src/main/AndroidManifest.xml'),'<manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission android:name="android.permission.INTERNET"/><application android:label="'+label+'" android:usesCleartextTraffic="'+preview+'" android:theme="@android:style/Theme.Material.Light.NoActionBar"><activity android:name="com.vibe.nativeapp.MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>');
-  const {reference:unusedReference,...runtimeDocument}=snapshot;
+  const {reference:unusedReference,prd,prdItems,...runtimeDocument}=snapshot;
   if(!preview)runtimeDocument.activePage=snapshot.entryPage||snapshot.pages[0].id;
   if(preview){
    await writeFile(join(assets,'document.json'),JSON.stringify(compactDocument(runtimeDocument,runtimeDocument.activePage)));
@@ -480,7 +499,10 @@ export function createNativeWorkbench({base,port,session,ai}) {
     await writeFile(join(handoffDir,'materials.json'),JSON.stringify(entries,null,2));
    }
   }
-  await writeFile(join(project,'PRD.md'),'# '+snapshot.name+'\n\n'+snapshot.brief+'\n\n## 页面\n'+snapshot.pages.map(pg=>'- '+pg.name).join('\n')+'\n\n页面使用原生 Kotlin + Jetpack Compose。外观和基础点击交互由 app/src/main/assets/document.json 定义，未接入登录、云端或业务数据库。\n');
+  await writeFile(join(project,'PRD.md'),snapshot.prd ? snapshot.prd+'\n' : '# '+snapshot.name+'\n\n'+snapshot.brief+'\n\n## 页面\n'+snapshot.pages.map(pg=>'- '+pg.name).join('\n')+'\n\n页面使用原生 Kotlin + Jetpack Compose。外观和基础点击交互由 app/src/main/assets/document.json 定义，未接入登录、云端或业务数据库。\n');
+  const checklist=join(project,'PRD-items.json');
+  if(snapshot.prdItems)await writeFile(checklist,JSON.stringify(snapshot.prdItems,null,2)+'\n');
+  else await rm(checklist,{force:true});
   await writeFile(join(project,'.gitignore'),'local.properties\n.gradle/\n**/build/\n.idea/\n');
   return {project,pkg:pkg+(preview?'.preview':'')};
  }
@@ -488,6 +510,7 @@ export function createNativeWorkbench({base,port,session,ai}) {
   if(operation)throw new Error('另一个项目正在编译或启动，请稍后。');
   await ensureClean(p,preview?'预览前自动清理文档':'导出前自动清理文档');
   if(operation)throw new Error('另一个项目正在编译或启动，请稍后。');
+  if(!preview&&meta?.prdKey!==prdAcceptance(p.document)?.key)throw new Error('交付内容已变更，请重新查看 PRD 验收后再导出。');
   operation=p.id; const revision=p.revision,snapshot=structuredClone(p.document);
   p.runtime={status:'building',message:'正在编译原生安卓项目…',log:'',startedAt:Date.now()};
   (async()=>{try{
@@ -495,7 +518,7 @@ export function createNativeWorkbench({base,port,session,ai}) {
    await command(gradle,['--console=plain','assembleDebug'],{cwd:project,timeout:600000,onOutput:line=>{p.runtime.log=(p.runtime.log+line).slice(-12000);const task=line.match(/> Task ([^\n]+)/);if(task)p.runtime.message='正在编译 '+task[1];}});
    const apk=join(dir(p.id),preview?'preview.apk':'app.apk');await cp(join(project,'app/build/outputs/apk/debug/app-debug.apk'),apk);
    if(preview){p.preview.live=null;p.preview.lastReport=null;p.runtime.message='正在启动安卓模拟器…';await boot(p);p.runtime.message='正在安装预览应用…';await adb(['install','-r',apk],{timeout:90000});await adb(['shell','am','start','-n',pkg+'/com.vibe.nativeapp.MainActivity']);currentProject=p.id;frame=null;p.bounds=null;p.runtime.status='ready';p.runtime.message='原生安卓预览已连接，等待参数同步。';}
-   else {p.artifact={revision,time:Date.now(),name:snapshot.name+'.apk',bytes:(await stat(apk)).size};if(meta?.skippedAcceptance){const skip=meta.skippedAcceptance;p.acceptanceSkip={at:Date.now(),revision:skip.revision||revision,failed:skip.failed||[]};}p.runtime.status='exported';p.runtime.message='APK 已生成，包含第 '+revision+' 次修改；可离线运行。';await persist(p);}
+   else {p.artifact={revision,time:Date.now(),name:snapshot.name+(meta?.deliveryMode==='verified'?'-已验收':'-试装')+'.apk',deliveryMode:meta?.deliveryMode||'trial',bytes:(await stat(apk)).size};if(meta?.skippedAcceptance){const skip=meta.skippedAcceptance;p.acceptanceSkip={at:Date.now(),revision:skip.revision||revision,failed:skip.failed||[]};}p.runtime.status='exported';p.runtime.message='APK 已生成，包含第 '+revision+' 次修改；可离线运行。';await persist(p);}
   }catch(error){p.runtime.status='failed';p.runtime.message=error.message;p.runtime.log=(p.runtime.log+'\n'+error.message).slice(-12000);}finally{operation=null;}})();
  }
  async function screenshot(){
@@ -509,8 +532,12 @@ export function createNativeWorkbench({base,port,session,ai}) {
    if(given.length!==expected.length||!timingSafeEqual(given,expected)){json(res,403,{error:'预览令牌失效'});return true;}
    if(req.method==='GET'){const {reference:unusedReference,...runtimeDocument}=p.document;
     const revision=p.revision;
-    if(Number(url.searchParams.get('revision'))===revision){json(res,200,{revision,unchanged:true});}
-    else json(res,200,{document:compactDocument(runtimeDocument,p.document.activePage),revision});
+    const unchangedRevision=Number(url.searchParams.get('revision'))===revision;
+    const requested=url.searchParams.get('page');
+    const forceSelection=p.preview.selection&&url.searchParams.get('selection')!==p.preview.selection.nonce;
+    const active=forceSelection?p.preview.selection.page:unchangedRevision&&p.document.pages.some(page=>page.id===requested)?requested:p.document.activePage;
+    if(!forceSelection&&unchangedRevision&&url.searchParams.get('assetsPage')===active)json(res,200,{revision,unchanged:true});
+    else json(res,200,{document:compactDocument(runtimeDocument,active),revision,selection:p.preview.selection?.nonce||''});
    }
    else if(req.method==='POST'&&url.searchParams.has('report')){
     const report=await body(req);
@@ -542,7 +569,7 @@ export function createNativeWorkbench({base,port,session,ai}) {
   frame=null;frameAt=0;
   return screenshot();
  }
-
+ 
 const pkgOf=p=>'com.vibe.p'+p.id.replaceAll('-','');
 const previewPkgOf=p=>pkgOf(p)+'.preview';
 
@@ -837,7 +864,7 @@ async function runAcceptance(p,mode){
      state=deleted.state;
      results.push({id:step.id,label:step.label,passed:true,detail:'只删除「'+itemText+'」，数量 '+optionsBefore.length+'→'+after.length+'，其它选项不变'});
     }else{
-     results.push({id:step.id,label:step.label,passed:true,detail:'已跳过不支持的步骤类型 '+step.type});
+     throw new Error('尚未实现该验收步骤 '+step.type);
     }
    }catch(error){
     results.push({id:step.id,label:step.label||step.type,passed:false,detail:error.message});
@@ -955,6 +982,17 @@ async function handle(req,res,url){
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"frame-ancestors 'self'; base-uri 'none'; object-src 'none'"});res.end((await readFile(join(base,'android-studio.html'),'utf8')).replace('%%SESSION%%',session));return true;
   }
   if(!url.pathname.startsWith('/android/api/'))return false;
+  const assetMatch=url.pathname.match(/^\/android\/api\/assets\/([a-f0-9]{64})$/);
+  if(assetMatch&&req.method==='GET'&&url.searchParams.get('session')===session){
+    try{
+      const value=assets.get(assetMatch[1]), match=value.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/s);
+      if(!match)throw new Error('素材格式无效');
+      res.writeHead(200,{'Content-Type':match[1],'Cache-Control':'private, max-age=31536000, immutable'});
+      res.end(Buffer.from(match[2],'base64'));
+    }catch{res.writeHead(404);res.end();}
+    return true;
+  }
+  res.assetReferences=req.headers['x-workbench-assets']==='references';
   if(req.headers['x-workbench-session']!==session){json(res,403,{error:'工作台已重启，请刷新页面。'});return true;}
   if(req.method!=='GET'&&req.headers.origin!=='http://127.0.0.1:'+port){json(res,403,{error:'请从本机工作台操作。'});return true;}
   try{
@@ -962,7 +1000,27 @@ async function handle(req,res,url){
     const exists=async p=>access(p).then(()=>true,()=>false);
     json(res,200,{java:await exists(java+'/bin/java'),gradle:await exists(gradle),sdk:await exists(sdk+'/platforms/android-35/android.jar'),emulator:await exists(sdk+'/emulator/emulator'),image:await exists(sdk+'/system-images/android-35/google_apis/arm64-v8a/system.img'),currentProject,busy:operation});return true;
    }
-   const match=url.pathname.match(/^\/android\/api\/projects\/([a-f0-9-]{36})(?:\/(frame|build|export|input|checkpoint|restore|source|code|clean|interactions|features\/analyze|features\/apply|features\/audit|features\/accept|features\/accept-apk|features\/replay))?$/);
+   const handoffMatch=url.pathname.match(/^\/android\/api\/handoff\/([a-f0-9-]{36})$/);
+   if(handoffMatch){
+    const hid=handoffMatch[1];
+    if(req.method==='PUT'||req.method==='POST'){
+     const data=await body(req);
+     if(!data||typeof data!=='object'||Array.isArray(data)){json(res,400,{error:'交接内容无效。'});return true;}
+     await mkdir(dir(hid),{recursive:true});
+     const target=join(dir(hid),'handoff.json'),tmp=target+'.tmp';
+     const savedAt=Date.now();
+     await writeFile(tmp,JSON.stringify({...data,savedAt}));
+     await rename(tmp,target);
+     json(res,200,{ok:true,handoffId:typeof data.handoffId==='string'?data.handoffId:null,savedAt});return true;
+    }
+    if(req.method==='GET'){
+     try{const data=JSON.parse(await readFile(join(dir(hid),'handoff.json'),'utf8'));json(res,200,data);}
+     catch{json(res,404,{error:'没有找到交接上下文（可能已被清理）。请回到工作台重新点击「进入安卓开发」。'});}
+     return true;
+    }
+    json(res,405,{error:'不支持这个请求。'});return true;
+   }
+   const match=url.pathname.match(/^\/android\/api\/projects\/([a-f0-9-]{36})(?:\/(frame|build|export|selection|prd-acceptance|input|checkpoint|restore|source|code|clean|interactions|features\/analyze|features\/apply|features\/audit|features\/accept|features\/accept-apk|features\/replay))?$/);
    if(!match){json(res,404,{error:'接口不存在：'+req.method+' '+url.pathname});return true;}
    const [,id,action]=match;let p;try{p=await load(id);}catch(error){if(req.method==='POST'&&!action){const data=await body(req);p={id,document:starterDocument(data.name,data.brief),revision:1,bridgeToken:randomUUID(),history:[],bounds:null,runtime:null,preview:newPreview()};projects.set(id,p);await persist(p);json(res,201,publicProject(p));return true;}throw error;}
    if(!action&&req.method==='GET'){const result=publicProject(p);if(Number(url.searchParams.get('revision'))===p.revision)delete result.document;json(res,200,result);}
@@ -975,12 +1033,37 @@ async function handle(req,res,url){
     p.preview.lastReport=null;
     try{await persist(p);}catch(e){Object.assign(p,old);throw e;}json(res,200,publicProject(p));
    }else if(action==='build'&&req.method==='POST'){await build(p,true);json(res,202,publicProject(p));}
+   else if(action==='selection'&&req.method==='POST'){
+    const data=await body(req);
+    if(!p.document.pages.some(page=>page.id===data.pageId))throw new Error('页面不存在。');
+    p.document.activePage=data.pageId;
+    p.preview.selection={page:data.pageId,nonce:randomUUID()};
+    json(res,200,{revision:p.revision});
+   }
+   else if(action==='prd-acceptance'&&req.method==='GET'){
+    json(res,200,{report:prdAcceptance(p.document,p.prdReview)});
+   }
+   else if(action==='prd-acceptance'&&req.method==='POST'){
+    const data=await body(req);
+    const report=prdAcceptance(p.document,p.prdReview);
+    if(!report||report.key!==data?.key){json(res,409,{error:'交付内容已变更，请重新打开 PRD 验收。'});return true;}
+    const previous=p.prdReview;
+    const review={key:report.key,results:prdReviewResults(report,data.results)};
+    p.prdReview=review;
+    try{await persist(p);}catch(error){if(p.prdReview===review)p.prdReview=previous;throw error;}
+    json(res,200,{report:prdAcceptance(p.document,p.prdReview)});
+   }
    else if(action==='export'&&req.method==='POST'){
     const data=await body(req).catch(()=>({}));
     await ensureClean(p,'导出前自动清理文档');
+    const report=prdAcceptance(p.document,p.prdReview);
+    if(report&&data?.prdKey!==report.key){json(res,409,{error:'请查看当前交付版本的 PRD 验收结果，再导出 APK。'});return true;}
     const decision=exportGateDecision(p.document,{skipAcceptance:data?.skipAcceptance===true,revision:p.revision});
     if(decision.blocked){json(res,409,{error:decision.error,audit:decision.audit,canSkip:true});return true;}
-    const meta=decision.skipped?{skippedAcceptance:{revision:p.revision,failed:decision.failed.map(c=>c.label+(c.detail?'（'+c.detail+'）':''))}}:null;
+    const review=prdAcceptance(p.document,p.prdReview);
+    const verified=Boolean(review?.items.length)&&review.items.every(item=>item.status==='passed')&&!decision.skipped;
+    if(data.deliveryMode==='verified'&&!verified){json(res,409,{error:'仍有未通过的 PRD 条目，请完成验收或选择试装 APK。'});return true;}
+    const meta={deliveryMode:verified?'verified':'trial',prdKey:report?.key,skippedAcceptance:decision.skipped?{revision:p.revision,failed:decision.failed.map(c=>c.label+(c.detail?'（'+c.detail+'）':''))}:null};
     await build(p,false,meta);json(res,202,{...publicProject(p),skippedAcceptance:decision.skipped});
    }
    else if(action==='export'&&req.method==='GET'){
@@ -1162,5 +1245,5 @@ async function handle(req,res,url){
   return publicProject(p);
  }
  function close(){closing=true;for(const child of children)child.kill('SIGTERM');if(emulatorTask)emulatorTask.kill('SIGTERM');}
- return {handle,bridge,load,saveFromModel,close};
+ return {handle,bridge,load,saveFromModel,close,resolveAssets:assets.hydrate};
 }
